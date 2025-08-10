@@ -1,4 +1,5 @@
 const socat = require('./socat.exec.js')
+const lspPwd = `../npm/lsp`
 module.exports = {
   options: {
     cors: {
@@ -19,14 +20,14 @@ module.exports = {
             cmd: 'npx',
             args: ['typescript-language-server', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
           python3: {
             cmd: 'npx',
             args: ['pyright-langserver', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
         },
@@ -56,28 +57,28 @@ module.exports = {
             cmd: 'npx',
             args: ['pyright-langserver', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
           'lsp-python3': {
             cmd: 'npx',
             args: ['pyright-langserver', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
           'lsp-javascript': {
             cmd: 'npx',
             args: ['typescript-language-server', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
           'lsp-typescript': {
             cmd: 'npx',
             args: ['typescript-language-server', '--stdio'],
             options: {
-              cwd: `${process.env.HOME}/npm/lsp`,
+              cwd: lspPwd,
             },
           },
         },
@@ -107,3 +108,5 @@ module.exports = {
     },
   },
 }
+
+
