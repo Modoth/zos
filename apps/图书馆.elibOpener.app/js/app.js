@@ -205,7 +205,10 @@ export class App {
 
     // Make sure to remove old listener to avoid memory leaks and multiple triggers
     if (this._librarySelectionHandler) {
-      this.libraryListEl.removeEventListener('click', this._librarySelectionHandler)
+      this.libraryListEl.removeEventListener(
+        'click',
+        this._librarySelectionHandler,
+      )
     }
 
     this._librarySelectionHandler = async (e) => {
@@ -294,6 +297,7 @@ export class App {
       id: data.libraryId,
       name: loadedLibraryData.name,
       locales: loadedLibraryData.locales,
+      reader: loadedLibraryData.reader,
       world: data.world,
       items: data.items,
       characters: data.characters,
@@ -335,6 +339,7 @@ export class App {
     this.appContainer.classList.remove('hidden')
 
     this.setupStaticUI(libraryData)
+    this.readerConfig = libraryData.reader
     this._commonGameSetup()
 
     this.engine = new GameEngine(libraryData)
@@ -415,8 +420,22 @@ export class App {
       // Reset iframe
       this.bookReaderIframe.src = 'about:blank'
       delete this.bookReaderIframe.srcdoc
-
-      if (book.meta && book.meta.url) {
+      if (book.meta.id) {
+        let id = book.meta.id
+        if (this.readerConfig) {
+          try {
+            const ids = JSON.parse(id)
+            if (typeof ids[ids.length - 1] !== 'object') {
+              ids.push({})
+            }
+            const cfg = ids[ids.length - 1]
+            cfg.args = cfg.args ?? {}
+            cfg.args.themes = this.readerConfig.themes
+            id = JSON.stringify(ids)
+          } catch {}
+        }
+        this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
+      } else if (book.meta && book.meta.url) {
         this.bookReaderIframe.src = book.meta.url
       } else if (book.meta.content) {
         this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
@@ -433,7 +452,7 @@ export class App {
         this.bookReaderOverlay.classList.add('hidden')
         // Reset iframe to stop any loading/scripts
         this.bookReaderIframe.src = 'about:blank'
-        this.bookReaderIframe.srcdoc = ''
+        delete this.bookReaderIframe.srcdoc
         this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
       }
 

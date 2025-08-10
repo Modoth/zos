@@ -2,6 +2,15 @@ export const libraryData = {
   id: 'magic_library',
   name: '魔法屋',
   theme: 'libraries/magic_library.css',
+  reader: {
+    themes: {
+      fontSize: 18,
+      color: '#eee',
+      hightcolor: 'red',
+      fontFamily: 'serif',
+      background: '#333',
+    },
+  },
   locales: {
     'zh-CN': {
       libraryName: '魔法书斋',
