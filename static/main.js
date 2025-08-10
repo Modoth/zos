@@ -478,7 +478,14 @@ const main = async () => {
   for (const info of config.providers ?? []) {
     try {
       const m = (await import(`./${info.url}`)).default
-      providers[info.name] = new m({ ...info, base, shell, fs, config })
+      const provider = new m({ ...info, base, shell, fs, config })
+      if (provider.loadItem) {
+        const root = await provider.loadItem({ relativePath: '/' })
+        if (!(await root.exists())) {
+          continue
+        }
+      }
+      providers[info.name] = provider
     } catch {
       console.log(`Provider inited falied: ${name}`)
     }
