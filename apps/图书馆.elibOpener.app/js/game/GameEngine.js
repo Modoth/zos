@@ -155,13 +155,14 @@ export class GameEngine {
     const geoSystem = new GeoSystem(this);
     geoSystem.deserialize(state.systems.geo || {});
     this.registerSystem('geo', geoSystem);
-    const worldContext = { world: geoSystem.world };
 
     const itemSystem = new ItemSystem(this);
     itemSystem.deserialize(state.systems.item || {});
     this.registerSystem('item', itemSystem);
 
     this.registerSystem('build', new BuildSystem(this));
+
+    const context = { world: geoSystem.world, itemSystem: itemSystem };
 
     // Deserialize Characters
     this.characters = state.characters.map((charData) => {
@@ -182,7 +183,7 @@ export class GameEngine {
                     if (systemName === 'time') {
                         result.agent.timeSystem = system;
                     }
-                    result.agent.deserialize(agentData, worldContext);
+                    result.agent.deserialize(agentData, context);
                     character.addAgent(key, result.agent);
                 }
             } else {

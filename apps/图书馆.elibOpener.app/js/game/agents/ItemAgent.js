@@ -170,15 +170,48 @@ export class ItemAgent extends Agent {
 
   serialize() {
     return {
-      backpack: this.backpack.map((item) => item.serialize()),
+      backpackItemIds: this.backpack.map((item) => item.id),
     };
   }
 
   deserialize(data, context) {
-    if (data.backpack) {
+    if (data.backpack) { // For backward compatibility with old saves
       this.backpack = data.backpack.map((itemData) =>
         Item.deserialize(itemData)
       );
+      return;
+    }
+    if (data.backpackItemIds) {
+      const itemSystem = context.itemSystem;
+      if (!itemSystem) {
+        console.error('Item system not provided during deserialization');
+        return;
+      }
+      const itemDefinitions = itemSystem.engine.libraryData.items;
+      if (!itemDefinitions) {
+        console.error('Item definitions not available during deserialization');
+        this.backpack = [];
+        return;
+      }
+
+      this.backpack = data.backpackItemIds
+        .map((itemId) => {
+          const itemData = itemDefinitions[itemId];
+          if (itemData) {
+            return new Item(
+              itemId,
+              itemData.name,
+              itemData.isUsable,
+              itemData.equipmentSlot || null,
+              itemData.stats || {},
+              itemData.content || '',
+              itemData.meta || {}
+            );
+          }
+          console.warn(`Item definition not found for ID: ${itemId}`);
+          return null;
+        })
+        .filter(Boolean);
     }
   }
 }

@@ -67,3 +67,7 @@ the renameItem action receive the character and a item from that character and a
 the modifyItem action receive the character and a item from that character and a list of keyvalue pair to modify that item
 
 when addItem or modifyItem in the BuildSystem, edit the meta through a table view, the meta is a list of keyvalue pair, use a table to edit this list of keys and values, and generate a new meta object
+
+
+
+

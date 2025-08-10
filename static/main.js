@@ -23,6 +23,7 @@ const popupId = (id) => {
   window.open(url)
 }
 const main = async () => {
+  const embedui = window.location.search.includes('embedui')
   if (window.nodelab) {
     document.body.classList.add('nodelab')
   }
@@ -62,30 +63,31 @@ const main = async () => {
     }
     return shell
   })()
-
-  const CommandPalette = (await import('./CommandPalette.js')).default
-  const { OpenAI } = await utils.import('openai/+esm')
-  const aiClient = new OpenAI({
-    baseURL: config.ai.server,
-    apiKey: config.ai.apiKey ?? 'lm-studio',
-    dangerouslyAllowBrowser: true,
-  })
-  aiClient.authHeaders = () => {
-    return {
-      'x-proxy-authorization': `Bearer ${config.ai.apiKey ?? 'lm-studio'}`,
+  if (!embedui) {
+    const CommandPalette = (await import('./CommandPalette.js')).default
+    const { OpenAI } = await utils.import('openai/+esm')
+    const aiClient = new OpenAI({
+      baseURL: config.ai.server,
+      apiKey: config.ai.apiKey ?? 'lm-studio',
+      dangerouslyAllowBrowser: true,
+    })
+    aiClient.authHeaders = () => {
+      return {
+        'x-proxy-authorization': `Bearer ${config.ai.apiKey ?? 'lm-studio'}`,
+      }
     }
+    shell.ai = {
+      client: aiClient,
+      config: config.ai,
+    }
+    shell.palette = new CommandPalette({
+      config: config.palette,
+      ai: shell.ai,
+      utils: shell.utils,
+      avtiveItem: () => shell.currentWindow?.fileItem,
+      shell,
+    })
   }
-  shell.ai = {
-    client: aiClient,
-    config: config.ai,
-  }
-  shell.palette = new CommandPalette({
-    config: config.palette,
-    ai: shell.ai,
-    utils: shell.utils,
-    avtiveItem: () => shell.currentWindow?.fileItem,
-    shell,
-  })
 
   const base = window.location.pathname.split('/').slice(0, -1).join('/')
   const fs = {
@@ -246,6 +248,8 @@ const main = async () => {
     const { embeded, item, readonly, newWindow } = args
     const backgroundTab = args.backgroundTab
     delete args.backgroundTab
+    const fullscreen = args.fullscreen
+    delete args.fullscreen
     const reload = args.reload
     delete args.reload
     if (!app.inited) {
@@ -307,6 +311,9 @@ const main = async () => {
       const res = await app.open({ ...args, writeSource })
       if (args.item.virtualOpen) {
         return
+      }
+      if (fullscreen) {
+        res.fullscreen = fullscreen
       }
       res.wid = id
       res.fileItem = item
@@ -488,14 +495,7 @@ const main = async () => {
     if (!provider.programsProvider) {
       continue
     }
-    let items
-
-    try {
-      items = await provider.get('/')
-    } catch (e) {
-      console.warn(`Provider ${provider.name} get / failed`, e)
-      continue
-    }
+    const items = await provider.get('/')
     for (let item of items) {
       const match = item.filename.match(
         /(?:(?<priority>-?\d+)\.)?(?:(?<name>.+)\.)?(?:(?:(?<viewer>.*)Viewer)|(?:(?<editor>.*)Editor)|(?:(?<opener>.*)Opener))/,
@@ -573,7 +573,9 @@ const main = async () => {
   document.body.appendChild(menu)
   const fullscreenMenu = document.createElement('div')
   fullscreenMenu.classList.add('ui-menu-fullscreen')
-  document.body.appendChild(fullscreenMenu)
+  if (!embedui) {
+    document.body.appendChild(fullscreenMenu)
+  }
   const menuPanel = document.createElement('div')
   menuPanel.classList.add('ui-menu-panel')
   menu.appendChild(menuPanel)
@@ -685,13 +687,16 @@ const main = async () => {
   let desktop
   const setFullscreen = (f) => {
     const fsc = f && f.fullscreen !== false
-    if (fsc) {
-      document.body.requestFullscreen()
-    } else {
-      if (document.fullscreenElement) {
-        document.exitFullscreen()
+    if (!embedui) {
+      if (fsc) {
+        document.body.requestFullscreen()
+      } else {
+        if (document.fullscreenElement) {
+          document.exitFullscreen()
+        }
       }
     }
+
     document.body.style.backgroundColor = ''
     if (fsc) {
       document.body.classList.add('fullscreen')
@@ -765,15 +770,15 @@ const main = async () => {
   }
   const MENU_ITEM_GROUP = '菜单'
   const unregisterAllMenuItemsToPalette = () =>
-    shell.palette.unregisterGroup(MENU_ITEM_GROUP)
+    shell.palette?.unregisterGroup(MENU_ITEM_GROUP)
   const unregisterMenuItemToPalette = (id) =>
-    shell.palette.unregister(id, MENU_ITEM_GROUP)
+    shell.palette?.unregister(id, MENU_ITEM_GROUP)
   const registerMenuItemToPalette = (m, f) => {
     if (!f?.id || !f.action) {
       return
     }
     f.group = MENU_ITEM_GROUP
-    shell.palette.register(f)
+    shell.palette?.register(f)
   }
   for (const [m, f] of Object.entries(
     Object.assign({
@@ -808,7 +813,9 @@ const main = async () => {
     if (window.lastWindow === w) {
       window.lastWindow = undefined
     }
-    shell.openWindow(preWindow)
+    if (preWindow) {
+      shell.openWindow(preWindow)
+    }
   }
   const promptui = document.createElement('div')
   promptui.classList.add('propmtui')
@@ -1118,7 +1125,7 @@ const main = async () => {
         if (w === shell.currentWindow) {
           return
         }
-        if (shell.currentWindow.classList.contains('popup-window')) {
+        if (shell.currentWindow?.classList.contains('popup-window')) {
           shell.openWindow(w)
         }
       }
@@ -1199,7 +1206,7 @@ const main = async () => {
         if (localStorage.getItem(DEFAULT_POPUP_KEY)) {
           w.popup()
         }
-      } else if (shell.currentWindow.classList.contains('popup-window')) {
+      } else if (shell.currentWindow?.classList.contains('popup-window')) {
         w.popup()
       }
       if (!replaceCurrent) {
@@ -1323,7 +1330,9 @@ const main = async () => {
           logBtn: shell.currentWindow === desktop ? logBtn : undefined,
         },
         w.shellmenus ?? {},
-        desktop !== shell.currentWindow && document.body?.requestFullscreen
+        !embedui &&
+          desktop !== shell.currentWindow &&
+          document.body?.requestFullscreen
           ? {
               全屏: {
                 id: 'fullscreen',
@@ -1339,7 +1348,7 @@ const main = async () => {
               },
             }
           : undefined,
-        !w.popup
+        !w.popup || embedui
           ? undefined
           : {
               弹出: {
@@ -1350,7 +1359,7 @@ const main = async () => {
                 },
               },
             },
-        desktop === shell.currentWindow
+        desktop === shell.currentWindow || embedui
           ? undefined
           : {
               新窗口: {
@@ -1362,7 +1371,7 @@ const main = async () => {
                 },
               },
             },
-        desktop === shell.currentWindow
+        desktop === shell.currentWindow || embedui
           ? undefined
           : {
               关闭: {
@@ -1373,7 +1382,7 @@ const main = async () => {
                 },
               },
             },
-        !shell.lastWindow
+        !shell.lastWindow || embedui
           ? undefined
           : {
               切换: {
@@ -1684,7 +1693,9 @@ const main = async () => {
     }
     for (const pname in providers) {
       const provider = providers[pname]
-
+      if (embedui && provider.id === 'windows') {
+        continue
+      }
       const providerPanel = document.createElement('div')
       providerPanel.classList.add('provider-panel')
       providerPanel.classList.add(`provider-panel-${pname}`)
@@ -2236,13 +2247,13 @@ const main = async () => {
             setHighlightingItem(itemList.firstElementChild, true)
           }
         }
-        shell.palette.registerProvider({
+        shell.palette?.registerProvider({
           id: pname,
           priority: provider.searchPriority,
           get: () => providedItems,
         })
         if (provider.searchable) {
-          shell.palette.registerLazyProvider({
+          shell.palette?.registerLazyProvider({
             id: pname,
             priority: provider.searchPriority,
             get: async (filter, opts) => {
@@ -2310,9 +2321,11 @@ const main = async () => {
       shell.openApp(app, { item, ...args })
     }
     if (!(await tryOpenByUrl())) {
-      shell.openWindow(desktop)
+      if (!embedui) {
+        shell.openWindow(desktop)
+      }
     }
-    shell.palette.init()
+    shell.palette?.init()
   }
 }
 
