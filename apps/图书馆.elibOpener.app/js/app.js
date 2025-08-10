@@ -56,6 +56,7 @@ export class App {
     this.locationPositions = new Map()
     this.minimapClickableAreas = []
     this.activeCharacterTabs = new Set()
+    this._librarySelectionHandler = null
 
     // Core Components
     this.engine = null
@@ -90,7 +91,12 @@ export class App {
     )
     this.characterTabs.addEventListener('click', this.handleTabClick.bind(this))
     window.addEventListener('resize', this.resizeMinimap.bind(this))
-    this.topHeader.addEventListener('click', this.newGame.bind(this))
+    this.topHeader.addEventListener('click', () => {
+      // If a game is in progress, show library selection for changing themes.
+      if (this.engine) {
+        this.showLibrarySelection(true)
+      }
+    })
   }
 
   async init() {
@@ -154,7 +160,14 @@ export class App {
 
     // If we have loaded data with an engineState, we use it.
     // Otherwise, we start a new game by showing the library selection.
-    if (loadedData && loadedData.engineState && loadedData.libraryId) {
+    if (
+      loadedData &&
+      loadedData.engineState &&
+      loadedData.libraryId &&
+      loadedData.world &&
+      loadedData.items &&
+      loadedData.characters
+    ) {
       if (!libraries.some((l) => l.id === loadedData.libraryId)) {
         console.warn(
           `Saved libraryId "${loadedData.libraryId}" not found. Starting new game.`,
@@ -169,10 +182,15 @@ export class App {
   }
 
   newGame() {
-    this.showLibrarySelection()
+    // Stop the current engine if it exists, to ensure a clean start
+    if (this.engine) {
+      this.engine.isRunning = false
+      this.engine = null
+    }
+    this.showLibrarySelection(false)
   }
 
-  showLibrarySelection() {
+  showLibrarySelection(isChangingTheme = false) {
     this.appContainer.classList.add('hidden')
     this.librarySelectionOverlay.classList.remove('hidden')
     this.libraryListEl.innerHTML = ''
@@ -185,24 +203,75 @@ export class App {
       this.libraryListEl.appendChild(libraryItem)
     })
 
-    this.libraryListEl.onclick = async (e) => {
+    // Make sure to remove old listener to avoid memory leaks and multiple triggers
+    if (this._librarySelectionHandler) {
+      this.libraryListEl.removeEventListener('click', this._librarySelectionHandler)
+    }
+
+    this._librarySelectionHandler = async (e) => {
       const libraryId = e.target.dataset.libraryId
-      if (libraryId) {
+      if (!libraryId) return
+
+      if (isChangingTheme && this.engine) {
+        // Changing theme of an existing game. Save with new libraryId and reload.
+        this.engine.isRunning = false // Stop game loop
+
+        const engineState = this.engine.serialize()
+        engineState.ui = {
+          activeTabs: Array.from(this.activeCharacterTabs),
+          activeTabId:
+            this.characterTabs.querySelector('.active')?.dataset.characterId ||
+            this.engine.player.id,
+        }
+
+        const characterDefinitions = this.engine.characters.map((char) => {
+          return {
+            id: char.id,
+            name: char.name,
+            type: char.type,
+            agents: Array.from(char.agents.keys()),
+            locationId: char.getAgent('geo')?.location.id,
+            items: char.getAgent('item')?.backpack.map((i) => i.id) || [],
+          }
+        })
+
+        const gameData = {
+          libraryId: libraryId, // Use the NEW library ID
+          world: this.engine.systems.get('geo').serialize().world,
+          items: this.engine.systems.get('item').serialize().itemDefinitions,
+          characters: characterDefinitions,
+          engineState: engineState,
+        }
+
+        if (typeof $file !== 'undefined' && $file.write) {
+          const jsonState = JSON.stringify(gameData, null, 2)
+          await $file.write(new TextEncoder().encode(jsonState).buffer)
+          window.location.reload()
+        } else {
+          console.error('File writing is not available. Cannot change library.')
+          // Hide overlay and resume game if save is not possible.
+          this.librarySelectionOverlay.classList.add('hidden')
+          this.appContainer.classList.remove('hidden')
+          this.engine.isRunning = true
+        }
+      } else {
+        // Starting a new game from scratch.
         const libraryInfo = libraries.find((s) => s.id === libraryId)
         const libraryModule = await libraryInfo.module()
         const libLibraryData = libraryModule.libraryData
 
-        // Create a default game data object from the library's template
-        const newGameData = {
+        const gameData = {
           libraryId: libLibraryData.id,
           world: libLibraryData.template.world,
           items: libLibraryData.template.items,
           characters: libLibraryData.template.characters,
           engineState: null, // No engine state for a new game
         }
-        await this._initializeGameWithData(newGameData)
+        await this._initializeGameWithData(gameData)
       }
     }
+
+    this.libraryListEl.addEventListener('click', this._librarySelectionHandler)
   }
 
   async loadLibrary(libraryId) {
@@ -219,15 +288,15 @@ export class App {
       this.themeStyleLink.href = loadedLibraryData.theme
     }
 
-    // If loading from a save, `engineState` will exist.
-    // If starting a new game, `world`, `items`, `characters` will exist.
+    // libraryData now gets its core definitions from `data`, which is either
+    // from a save file or constructed for a new/changed game.
     const libraryData = {
       id: data.libraryId,
       name: loadedLibraryData.name,
       locales: loadedLibraryData.locales,
-      world: data.world || loadedLibraryData.template.world,
-      items: data.items || loadedLibraryData.template.items,
-      characters: data.characters || loadedLibraryData.template.characters,
+      world: data.world,
+      items: data.items,
+      characters: data.characters,
     }
 
     this._initializeGame(libraryData, data.engineState)
@@ -305,8 +374,23 @@ export class App {
         this.engine.player.id,
     }
 
+    // Create character definitions from the live character objects
+    const characterDefinitions = this.engine.characters.map((char) => {
+      return {
+        id: char.id,
+        name: char.name,
+        type: char.type,
+        agents: Array.from(char.agents.keys()),
+        locationId: char.getAgent('geo')?.location.id,
+        items: char.getAgent('item')?.backpack.map((i) => i.id) || [],
+      }
+    })
+
     const dataToSave = {
       libraryId: this.engine.libraryData.id,
+      world: this.engine.systems.get('geo').serialize().world,
+      items: this.engine.systems.get('item').serialize().itemDefinitions,
+      characters: characterDefinitions,
       engineState: engineState,
     }
 
@@ -330,12 +414,12 @@ export class App {
 
       // Reset iframe
       this.bookReaderIframe.src = 'about:blank'
-      this.bookReaderIframe.srcdoc = ''
+      delete this.bookReaderIframe.srcdoc
 
       if (book.meta && book.meta.url) {
         this.bookReaderIframe.src = book.meta.url
-      } else if (book.content) {
-        this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.content}</pre>`
+      } else if (book.meta.content) {
+        this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
       } else {
         this.bookReaderIframe.srcdoc = '(Empty Book)'
       }

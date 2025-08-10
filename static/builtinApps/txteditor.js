@@ -1350,12 +1350,12 @@ class TxtEditor {
         saveMenu.notified = false
       },
       onhide: () => {
-        this.shell.palette.unregisterGroup(CMD_GROUP)
+        this.shell.palette?.unregisterGroup(CMD_GROUP)
         closeLspClient?.()
       },
       onshow: () => {
         for (const cmd of cmds) {
-          this.shell.palette.register(cmd)
+          this.shell.palette?.register(cmd)
         }
         openLspClient?.()
       },

@@ -2,7 +2,8 @@ html,
 body {
   height: 100%;
   overflow: hidden;
-  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   margin: 0;
 }
 
@@ -90,7 +91,8 @@ body {
 .action-button {
   padding: 8px 12px;
   cursor: pointer;
-  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   font-size: 0.9em;
   transition: all 0.2s ease-in-out;
   text-align: center;
@@ -334,7 +336,7 @@ h3 {
   max-height: none;
   border: none;
   border-radius: 0;
-  padding: 1.5rem;
+  /* padding: 1.5rem; */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -344,13 +346,14 @@ h3 {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 1rem;
+  /* padding-bottom: 1rem; */
   flex-shrink: 0;
 }
 
 #book-reader-title {
   margin: 0;
   font-size: 1.5em;
+  display: none;
 }
 
 .book-reader-close-button {
@@ -362,12 +365,16 @@ h3 {
     color 0.2s;
   font-size: 1.5em;
   line-height: 1;
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: none;
 }
 
 .book-reader-content-wrapper {
   flex-grow: 1;
   overflow: hidden;
-  padding-top: 1rem;
+  /* padding-top: 1rem; */
 }
 
 .text-input-overlay {
