@@ -2,6 +2,15 @@ export const libraryData = {
   id: 'modern_library',
   name: '赛博典藏馆',
   theme: 'libraries/modern_library.css',
+  reader: {
+    themes: {
+      fontSize: 18,
+      color: 'black',
+      hightcolor: 'blue',
+      fontFamily: 'serif',
+      background: 'white',
+    },
+  },
   locales: {
     'zh-CN': {
       libraryName: '赛博典藏馆',
@@ -95,23 +104,26 @@ export const libraryData = {
       ],
     },
     items: {
-      "datacore_singularity": {
-        name: "奇点理论",
+      datacore_singularity: {
+        name: '奇点理论',
         isUsable: true,
-        content: "当通用人工智能（AGI）的能力开始递归式自我提升，其智能水平将迅速超越人类，导致技术发展的“奇点”。我们无法预测此后的世界形态。"
+        content:
+          '当通用人工智能（AGI）的能力开始递归式自我提升，其智能水平将迅速超越人类，导致技术发展的“奇点”。我们无法预测此后的世界形态。',
       },
-      "datacore_dyson": {
-        name: "戴森球构想",
+      datacore_dyson: {
+        name: '戴森球构想',
         isUsable: true,
         meta: {
-          content: "一个包围恒星并捕获其绝大部分能量输出的巨型人造结构。这是卡尔达肖夫指数中二级文明的标志。"
-        }
+          content:
+            '一个包围恒星并捕获其绝大部分能量输出的巨型人造结构。这是卡尔达肖夫指数中二级文明的标志。',
+        },
       },
-      "datacore_fiction_neuromancer": {
-        name: "神经漫游者 (节选)",
+      datacore_fiction_neuromancer: {
+        name: '神经漫游者 (节选)',
         isUsable: true,
-        content: "天空是电视调到空频道的颜色。The sky above the port was the color of television, tuned to a dead channel."
-      }
+        content:
+          '天空是电视调到空频道的颜色。The sky above the port was the color of television, tuned to a dead channel.',
+      },
     },
     characters: [
       {
@@ -145,7 +157,7 @@ export const libraryData = {
         agents: ['controller.static', 'geo', 'item'],
         locationId: 'node_datastack_alpha',
         items: ['datacore_dyson', 'datacore_fiction_neuromancer'],
-      }
+      },
     ],
   },
 }

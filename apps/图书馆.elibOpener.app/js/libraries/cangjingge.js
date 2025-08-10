@@ -2,6 +2,15 @@ export const libraryData = {
   id: 'cangjingge',
   name: '藏经阁',
   theme: 'libraries/cangjingge.css',
+  reader: {
+    themes: {
+      fontSize: 18,
+      color: '#8D6E63',
+      hightcolor: 'red',
+      fontFamily: 'serif',
+      background: '#F5F1E9',
+    },
+  },
   locales: {
     'zh-CN': {
       libraryName: '藏经阁',
@@ -93,15 +102,19 @@ export const libraryData = {
   },
   template: {
     world: {
-      locations: [{ id: 'main_hall', name: '藏经阁大殿' }, {id: 'west_wing', name: '西厢房'}],
+      locations: [
+        { id: 'main_hall', name: '藏经阁大殿' },
+        { id: 'west_wing', name: '西厢房' },
+      ],
       connections: [['main_hall', 'west_wing']],
     },
     items: {
-      "sutra_1": {
-        name: "金刚经",
+      sutra_1: {
+        name: '金刚经',
         isUsable: true,
-        content: "如是我闻。一时佛在舍卫国。祗树给孤独园。与大比丘众。千二百五十人俱。"
-      }
+        content:
+          '如是我闻。一时佛在舍卫国。祗树给孤独园。与大比丘众。千二百五十人俱。',
+      },
     },
     characters: [
       {
@@ -119,7 +132,7 @@ export const libraryData = {
         agents: ['controller.ai', 'time', 'geo', 'item'],
         locationId: 'west_wing',
         items: ['sutra_1'],
-      }
+      },
     ],
   },
 }

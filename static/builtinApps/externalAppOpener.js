@@ -334,6 +334,7 @@ class ExternalAppOpener {
     fitContents,
     noimportmap,
     writeSource,
+    args,
   }) {
     if (item.type === 'pdesc') {
       item = await item.find('./index.html')
@@ -409,6 +410,9 @@ class ExternalAppOpener {
       let closeWatch
       const [context, jsContent] = generateContext(
         {
+          $app: {
+            args: () => args ?? {},
+          },
           $config: { envName: () => this.config.envName },
           $window: {
             raiseKeyDown: (ev) => {

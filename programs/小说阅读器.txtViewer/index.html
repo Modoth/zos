@@ -948,7 +948,7 @@
           '22222222255',
           '22222222255',
         ]
-        this.themes_ = [
+        this.themes_ = (await window.$app?.args())?.themes ?? [
           {
             fontSize: 18,
             color: 'black',
@@ -971,6 +971,9 @@
             background: '#333',
           },
         ]
+        if (!(this.themes_ instanceof Array)) {
+          this.themes_ = [this.themes_]
+        }
         this.clickResionsHeight_ = this.clickResions_.length
         this.clickResionsWidth_ = this.clickResions_[0].length
         /**@type Map<number,number> */
@@ -1122,8 +1125,8 @@
         this.currentTheme_ = this.themes_[idx]
         this.fileContent_ && (await this.reload_())
         this.root_.style.background = this.currentTheme_.background
-        if(window.$window){
-          window.$window.toggleFullscreen({bg:this.currentTheme_.background})
+        if (window.$window) {
+          window.$window.toggleFullscreen({ bg: this.currentTheme_.background })
         }
       }
 
@@ -1167,6 +1170,7 @@
     body,
     #app {
       height: 100%;
+      max-height: 100vh;
       margin: 0;
     }
   </style>
