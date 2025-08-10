@@ -580,296 +580,307 @@ export class App {
   }
 
   calculateMinimapLayout() {
-    if (!this.engine || !this.engine.systems.get('geo')) return
-    const { world } = this.engine.systems.get('geo')
-    if (world.length === 0) return
+    if (!this.engine || !this.engine.systems.get('geo')) return;
+    const { world } = this.engine.systems.get('geo');
+    if (world.length === 0) return;
 
-    this.locationPositions.clear()
+    this.locationPositions.clear();
 
-    // Phase 1: Establish levels using BFS to handle complex graphs
+    // 1. Graph Representation
     const nodes = world.map((loc) => ({
       id: loc.id,
       loc,
-      neighbors: [], // A list of neighbor node objects
-      level: -1,
-    }))
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]))
+      neighbors: [],
+    }));
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
-    // Build neighbor graph
     nodes.forEach((node) => {
-      const loc = node.loc
-      const connectedLocs = loc.neighbors || []
-      for (const connectedLoc of connectedLocs) {
-        if (nodeMap.has(connectedLoc.id)) {
-          node.neighbors.push(nodeMap.get(connectedLoc.id))
+        const neighborIds = (node.loc.neighbors || []).map(n => n.id);
+        neighborIds.forEach(neighborId => {
+            if (nodeMap.has(neighborId)) {
+                node.neighbors.push(nodeMap.get(neighborId));
+            }
+        });
+    });
+
+    if (nodes.length === 0) return;
+
+    // 2. Find Main Road (Spine)
+    const mainRoad = [];
+    const mainRoadIds = new Set();
+
+    let startNode = nodes.reduce((maxNode, curNode) => 
+        curNode.neighbors.length > (maxNode ? maxNode.neighbors.length : -1) ? curNode : maxNode, 
+        null
+    );
+
+    if (!startNode) {
+        if (nodes.length > 0) {
+            this.locationPositions.set(nodes[0].id, { x: 0, y: 0 });
         }
-      }
-    })
-
-    const roots = [nodes[0]] // Start BFS from the first node in a network graph
-
-    const visited = new Set()
-    let queue = []
-    let maxLevel = 0
-
-    let unvisitedNodes = [...nodes]
-    while (unvisitedNodes.length > 0) {
-      let currentRoot =
-        unvisitedNodes.find((n) => !visited.has(n.id)) || unvisitedNodes[0]
-      currentRoot.level = 0
-      queue = [currentRoot]
-      visited.add(currentRoot.id)
-
-      let head = 0
-      while (head < queue.length) {
-        const current = queue[head++]
-        maxLevel = Math.max(maxLevel, current.level)
-        for (const neighbor of current.neighbors) {
-          if (!visited.has(neighbor.id)) {
-            visited.add(neighbor.id)
-            neighbor.level = current.level + 1
-            queue.push(neighbor)
-          }
-        }
-      }
-      unvisitedNodes = unvisitedNodes.filter((n) => !visited.has(n.id))
+        return;
     }
 
-    // Phase 2: Position nodes in a large virtual grid
-    const levelCounts = new Array(maxLevel + 1).fill(0)
-    nodes.forEach((node) => {
-      if (node.level >= 0) levelCounts[node.level]++
-    })
+    mainRoad.push(startNode);
+    mainRoadIds.add(startNode.id);
 
-    const levelPlaced = new Array(maxLevel + 1).fill(0)
-    const VIRTUAL_WIDTH_PER_NODE = 250
-    const VIRTUAL_HEIGHT_PER_LEVEL = 200
+    let currentNode = startNode;
+    while (true) {
+      const unvisitedNeighbors = currentNode.neighbors.filter(n => !mainRoadIds.has(n.id));
+      if (unvisitedNeighbors.length === 0) break;
 
-    nodes.forEach((node) => {
-      if (node.level < 0) return
-      const level = node.level
-      const totalInLevel = levelCounts[level]
-      const indexInLevel = levelPlaced[level]
+      let nextNode = unvisitedNeighbors.reduce((maxNode, curNode) => 
+          curNode.neighbors.length > (maxNode ? maxNode.neighbors.length : -1) ? curNode : maxNode,
+          null
+      );
+      
+      if (!nextNode) break;
 
-      const levelWidth = (totalInLevel - 1) * VIRTUAL_WIDTH_PER_NODE
-      const startX = -levelWidth / 2
+      mainRoad.push(nextNode);
+      mainRoadIds.add(nextNode.id);
+      currentNode = nextNode;
+    }
+    
+    const visited = new Set(mainRoadIds);
 
-      const x = startX + indexInLevel * VIRTUAL_WIDTH_PER_NODE
-      const y = level * VIRTUAL_HEIGHT_PER_LEVEL
+    // 3. Position Spine Nodes (horizontally)
+    const SPACING_X = 250;
+    mainRoad.forEach((node, i) => {
+      this.locationPositions.set(node.id, { x: i * SPACING_X, y: 0 });
+    });
 
-      levelPlaced[level]++
-      this.locationPositions.set(node.id, {
-        x: x + (Math.random() - 0.5) * 100,
-        y: y + (Math.random() - 0.5) * 50,
-      })
-    })
+    // 4. Position Branch Nodes (Bones at 45-degree angles)
+    const BONE_STEP = 150;
+    let boneSide = 1; // 1 for down-right, -1 for up-left
+
+    mainRoad.forEach((mainNode) => {
+      const mainNodePos = this.locationPositions.get(mainNode.id);
+      const branchRoots = mainNode.neighbors.filter(n => !mainRoadIds.has(n.id));
+
+      branchRoots.forEach((branchRoot) => {
+        if (visited.has(branchRoot.id)) return;
+
+        const boneNodes = [];
+        const queue = [branchRoot];
+        visited.add(branchRoot.id);
+
+        let head = 0;
+        while(head < queue.length) {
+            const current = queue[head++];
+            boneNodes.push(current);
+            current.neighbors.forEach(neighbor => {
+                if (!visited.has(neighbor.id)) {
+                    visited.add(neighbor.id);
+                    queue.push(neighbor);
+                }
+            });
+        }
+        
+        let lastBonePos = mainNodePos;
+        boneNodes.forEach(boneNode => {
+            const x = lastBonePos.x + (BONE_STEP * boneSide * 0.707); 
+            const y = lastBonePos.y + (BONE_STEP * boneSide * 0.707); 
+            this.locationPositions.set(boneNode.id, { x, y });
+            lastBonePos = {x, y};
+        });
+      });
+      
+      boneSide *= -1;
+    });
   }
 
   drawMinimap() {
-    if (!this.engine) return
-    const { systems, characters, player } = this.engine
-    const geoSystem = systems.get('geo')
-    if (!geoSystem) return
+    if (!this.engine) return;
+    const { systems, characters, player } = this.engine;
+    const geoSystem = systems.get('geo');
+    if (!geoSystem) return;
 
     if (this.locationPositions.size === 0) {
-      this.calculateMinimapLayout()
-      if (this.locationPositions.size === 0) return
+        this.calculateMinimapLayout();
+        if (this.locationPositions.size === 0) return;
     }
 
-    this.minimapClickableAreas = []
-    const { world } = geoSystem
-    const { minimapCanvas: canvas, minimapCtx: ctx } = this
-    const dpr = window.devicePixelRatio || 1
+    this.minimapClickableAreas = [];
+    const { world } = geoSystem;
+    const { minimapCanvas: canvas, minimapCtx: ctx } = this;
+    const dpr = window.devicePixelRatio || 1;
 
-    const width = canvas.clientWidth
-    const height = canvas.clientHeight
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
 
-    if (width === 0 || height === 0) return
+    if (width === 0 || height === 0) return;
 
-    // --- Determine visible locations (player loc, neighbors, and neighbors of neighbors) --- //
-    const playerLoc = player.getAgent('geo')?.location
-    if (!playerLoc) return
+    const playerLoc = player.getAgent('geo')?.location;
+    if (!playerLoc) return;
 
     const getConnections = (loc) => {
-      if (!loc) return []
-      return loc.neighbors || []
-    }
+        if (!loc) return [];
+        return loc.neighbors || [];
+    };
 
-    const visibleLocations = new Set()
-    visibleLocations.add(playerLoc)
-    const level1 = getConnections(playerLoc)
-    level1.forEach((loc) => visibleLocations.add(loc))
-    level1.forEach((locL1) => {
-      const level2 = getConnections(locL1)
-      level2.forEach((locL2) => visibleLocations.add(locL2))
-    })
+    const visibleLocations = new Set();
+    visibleLocations.add(playerLoc); // Distance 0
+    const level1 = getConnections(playerLoc);
+    level1.forEach(loc => visibleLocations.add(loc)); // Distance 1
+    level1.forEach(locL1 => {
+        const level2 = getConnections(locL1);
+        level2.forEach(locL2 => visibleLocations.add(locL2)); // Distance 2
+    });
 
-    // Get computed styles
-    const computedStyle = getComputedStyle(this.root)
-    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim()
-    const textLightColor = computedStyle
-      .getPropertyValue('--tft-text-light')
-      .trim()
-    const blueGlowColor = computedStyle
-      .getPropertyValue('--tft-blue-glow')
-      .trim()
+    const computedStyle = getComputedStyle(this.root);
+    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim();
+    const textLightColor = computedStyle.getPropertyValue('--tft-text-light').trim();
+    const blueGlowColor = computedStyle.getPropertyValue('--tft-blue-glow').trim();
 
-    // --- Phase 1: Calculate Bounding Box and Transform for VISIBLE area --- //
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity
-    let visiblePositionsFound = false
-    visibleLocations.forEach((loc) => {
-      const pos = this.locationPositions.get(loc.id)
-      if (pos) {
-        minX = Math.min(minX, pos.x)
-        maxX = Math.max(maxX, pos.x)
-        minY = Math.min(minY, pos.y)
-        maxY = Math.max(maxY, pos.y)
-        visiblePositionsFound = true
-      }
-    })
+    const allPositions = Array.from(this.locationPositions.values());
+    if (allPositions.length === 0) return;
+    const minX = Math.min(...allPositions.map(p => p.x));
+    const maxX = Math.max(...allPositions.map(p => p.x));
+    const minY = Math.min(...allPositions.map(p => p.y));
+    const maxY = Math.max(...allPositions.map(p => p.y));
 
-    if (!visiblePositionsFound) return
+    const layoutWidth = maxX - minX || 1;
+    const layoutHeight = maxY - minY || 1;
 
-    const layoutWidth = maxX - minX || 1
-    const layoutHeight = maxY - minY || 1
+    const PADDING = 40;
+    const scaleX = (width - PADDING * 2) / layoutWidth;
+    const scaleY = (height - PADDING * 2) / layoutHeight;
+    const scale = Math.min(scaleX, scaleY, 1.5);
 
-    const PADDING = 40 // Pixel padding around the map
-    const scaleX = (width - PADDING * 2) / layoutWidth
-    const scaleY = (height - PADDING * 2) / layoutHeight
-    const scale = Math.min(scaleX, scaleY)
+    const finalPlayerPos = this.locationPositions.get(playerLoc.id);
+    if (!finalPlayerPos) return;
+    const translateX = width / 2 - finalPlayerPos.x * scale;
+    const translateY = height / 2 - finalPlayerPos.y * scale;
 
-    // Calculate translation to center the scaled map
-    const totalOffsetX = (width - layoutWidth * scale) / 2
-    const totalOffsetY = (height - layoutHeight * scale) / 2
-    const translateX = totalOffsetX - minX * scale
-    const translateY = totalOffsetY - minY * scale
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.translate(translateX, translateY);
+    ctx.scale(scale, scale);
 
-    // --- Phase 2: Draw Scene --- //
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
+    ctx.strokeStyle = 'rgba(112, 160, 255, 0.3)';
+    ctx.lineWidth = 1.5 / scale;
+    const drawnPairs = new Set();
+    world.forEach(loc => {
+        if (!visibleLocations.has(loc)) return;
 
-    // Apply the final calculated transform
-    ctx.translate(translateX, translateY)
-    ctx.scale(scale, scale)
+        const pos = this.locationPositions.get(loc.id);
+        if (!pos) return;
+        (loc.neighbors || []).forEach(neighbor => {
+            if (!visibleLocations.has(neighbor)) return;
 
-    // Draw connection lines for ALL locations
-    ctx.strokeStyle = 'rgba(112, 160, 255, 0.3)'
-    ctx.lineWidth = 1.5 / scale // Keep line width consistent after scaling
-    const drawnPairs = new Set()
-    world.forEach((loc) => {
-      const pos = this.locationPositions.get(loc.id)
-      if (!pos) return
-      ;(loc.neighbors || []).forEach((neighbor) => {
-        const neighborPos = this.locationPositions.get(neighbor.id)
-        if (!neighborPos) return
-        const pairKey = [loc.id, neighbor.id].sort().join('--')
-        if (drawnPairs.has(pairKey)) return
-        drawnPairs.add(pairKey)
-        ctx.beginPath()
-        ctx.moveTo(pos.x, pos.y)
-        ctx.lineTo(neighborPos.x, neighborPos.y)
-        ctx.stroke()
-      })
-    })
+            const neighborPos = this.locationPositions.get(neighbor.id);
+            if (!neighborPos) return;
 
-    // Draw ALL location nodes and create clickable areas for them
-    const nodeRadius = 5 / scale
-    const fontSize = 12 / scale
-    ctx.font = `${fontSize}px Georgia`
-    ctx.textAlign = 'center'
+            const pairKey = [loc.id, neighbor.id].sort().join('--');
+            if (drawnPairs.has(pairKey)) return;
+            drawnPairs.add(pairKey);
 
-    world.forEach((loc) => {
-      const pos = this.locationPositions.get(loc.id)
-      if (!pos) return
-      const isPlayerHere = playerLoc.id === loc.id
-      const isVisible = visibleLocations.has(loc)
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(neighborPos.x, neighborPos.y);
+            ctx.stroke();
+        });
+    });
 
-      ctx.globalAlpha = isVisible ? 1.0 : 0.3
-      ctx.fillStyle = isPlayerHere ? goldColor : textLightColor
-      ctx.beginPath()
-      ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2)
-      ctx.fill()
+    const fontSize = 12 / scale;
+    ctx.font = `${fontSize}px Georgia`;
+    ctx.textAlign = 'center';
 
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)'
-      ctx.shadowBlur = 5 / scale
-      ctx.shadowOffsetY = 2 / scale
-      ctx.fillStyle = textLightColor
-      ctx.fillText(loc.name, pos.x, pos.y - 15 / scale)
-      ctx.shadowColor = 'transparent'
-      ctx.shadowBlur = 0
-      ctx.shadowOffsetY = 0
+    const baseRadius = 3 / scale;
+    const radiusPerConnection = 1.5 / scale;
+    const maxRadius = 12 / scale;
 
-      // Add clickable area for location
-      const screenX = pos.x * scale + translateX
-      const screenY = pos.y * scale + translateY
-      this.minimapClickableAreas.push({
-        type: 'location',
-        data: loc,
-        x: screenX,
-        y: screenY,
-        radius: nodeRadius * 3,
-      })
-    })
-    ctx.globalAlpha = 1.0 // Reset alpha
+    world.forEach(loc => {
+        if (!visibleLocations.has(loc)) return;
 
-    // Group characters by location
-    const charactersByLocation = new Map()
-    characters.forEach((char) => {
-      const charLocation = char.getAgent('geo')?.location
-      if (charLocation && this.locationPositions.has(charLocation.id)) {
-        const locId = charLocation.id
-        if (!charactersByLocation.has(locId))
-          charactersByLocation.set(locId, [])
-        charactersByLocation.get(locId).push(char)
-      }
-    })
+        const pos = this.locationPositions.get(loc.id);
+        if (!pos) return;
 
-    // Draw characters and create clickable areas
-    for (const [locId, charsInLoc] of charactersByLocation.entries()) {
-      const layoutPos = this.locationPositions.get(locId)
-      if (!layoutPos) continue
-      if (!visibleLocations.has(charsInLoc[0].getAgent('geo').location))
-        continue
+        const isPlayerHere = playerLoc.id === loc.id;
+        const numConnections = loc.neighbors ? loc.neighbors.length : 0;
+        const nodeRadius = Math.min(maxRadius, baseRadius + numConnections * radiusPerConnection);
 
-      const drawCharAt = (char, drawX, drawY) => {
-        ctx.fillStyle = char === player ? blueGlowColor : '#e74c3c'
-        ctx.beginPath()
-        ctx.arc(drawX, drawY, nodeRadius, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = '#121218'
-        ctx.lineWidth = 2 / scale
-        ctx.stroke()
+        ctx.globalAlpha = 1.0;
+        ctx.fillStyle = isPlayerHere ? goldColor : textLightColor;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2);
+        ctx.fill();
 
-        // Clickable areas need screen coordinates. Transform the point.
-        const screenX = drawX * scale + translateX
-        const screenY = drawY * scale + translateY
-        // Push character clickable areas *after* locations, so they are checked first
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 5 / scale;
+        ctx.shadowOffsetY = 2 / scale;
+        ctx.fillStyle = textLightColor;
+        ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 10 / scale));
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        const screenX = pos.x * scale + translateX;
+        const screenY = pos.y * scale + translateY;
         this.minimapClickableAreas.push({
-          type: 'character',
-          data: char,
-          x: screenX,
-          y: screenY,
-          radius: 6,
-        })
-      }
+            type: 'location',
+            data: loc,
+            x: screenX,
+            y: screenY,
+            radius: nodeRadius * scale * 3,
+        });
+    });
 
-      if (charsInLoc.length === 1) {
-        // Draw single character slightly offset from the center so the location dot is visible
-        const offset = 7 / scale
-        drawCharAt(charsInLoc[0], layoutPos.x + offset, layoutPos.y)
-      } else {
-        const clusterRadius = 10 / scale
-        const angleStep = (Math.PI * 2) / charsInLoc.length
-        charsInLoc.forEach((char, i) => {
-          const angle = i * angleStep
-          const drawX = layoutPos.x + Math.cos(angle) * clusterRadius
-          const drawY = layoutPos.y + Math.sin(angle) * clusterRadius
-          drawCharAt(char, drawX, drawY)
-        })
-      }
+    const charactersByLocation = new Map();
+    characters.forEach(char => {
+        const charLocation = char.getAgent('geo')?.location;
+        if (charLocation && this.locationPositions.has(charLocation.id)) {
+            if (visibleLocations.has(charLocation)) {
+                const locId = charLocation.id;
+                if (!charactersByLocation.has(locId)) charactersByLocation.set(locId, []);
+                charactersByLocation.get(locId).push(char);
+            }
+        }
+    });
+
+    const characterDotRadius = 4 / scale;
+    for (const [locId, charsInLoc] of charactersByLocation.entries()) {
+        const layoutPos = this.locationPositions.get(locId);
+        if (!layoutPos) continue;
+
+        const locationForChars = charsInLoc[0].getAgent('geo').location;
+        const numConnections = locationForChars.neighbors ? locationForChars.neighbors.length : 0;
+        const locationNodeRadius = Math.min(maxRadius, baseRadius + numConnections * radiusPerConnection);
+
+        const drawCharAt = (char, drawX, drawY) => {
+            ctx.fillStyle = char === player ? blueGlowColor : '#e74c3c';
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, characterDotRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#121218';
+            ctx.lineWidth = 1.5 / scale;
+            ctx.stroke();
+
+            const screenX = drawX * scale + translateX;
+            const screenY = drawY * scale + translateY;
+            this.minimapClickableAreas.push({
+                type: 'character',
+                data: char,
+                x: screenX,
+                y: screenY,
+                radius: 8,
+            });
+        };
+
+        const baseOffset = locationNodeRadius + characterDotRadius + 2 / scale;
+
+        if (charsInLoc.length === 1) {
+            drawCharAt(charsInLoc[0], layoutPos.x + baseOffset, layoutPos.y);
+        } else {
+            const clusterRadius = baseOffset;
+            const angleStep = (Math.PI * 2) / charsInLoc.length;
+            charsInLoc.forEach((char, i) => {
+                const angle = i * angleStep;
+                const drawX = layoutPos.x + Math.cos(angle) * clusterRadius;
+                const drawY = layoutPos.y + Math.sin(angle) * clusterRadius;
+                drawCharAt(char, drawX, drawY);
+            });
+        }
     }
   }
 
