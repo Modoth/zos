@@ -1,0 +1,348 @@
+/* --- 1. General Styling & Theming (Light Theme) --- */
+:root {
+  --bg-color: #fff; /* Off-white for viewer background */
+  --primary-color: #ffffff; /* White for toolbars and panels */
+  --secondary-color: #e9ecef; /* Light grey for buttons */
+  --text-color: #212529; /* Dark text for readability */
+  --accent-color: #007bff; /* Standard blue for highlights */
+  --border-color: #ced4da; /* Standard border color */
+  --shadow-color: rgba(0, 0, 0, 0.15); /* Softer shadows */
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  /* background-color: var(--bg-color); */
+  color: var(--text-color);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+}
+
+/* --- 2. Main App Layout --- */
+#app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: transform 0.3s ease-in-out;
+}
+
+#app-container.outline-visible {
+  transform: translateX(300px);
+}
+
+#viewer-container {
+  flex-grow: 1;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start; /* Aligns canvas to top */
+  /* padding: 20px 10px; */ /* Added horizontal padding */
+  position: relative;
+}
+
+#pdf-canvas {
+  /* box-shadow: 0 10px 30px var(--shadow-color); */
+  max-width: 100%;
+}
+
+/* --- 3. Toolbar & Controls --- */
+/* MODIFIED: Toolbar is now hidden as its functions are integrated externally */
+#toolbar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--primary-color);
+  padding: 10px 15px;
+  box-shadow: 0 2px 10px var(--shadow-color);
+  z-index: 100;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn {
+  background-color: var(--secondary-color);
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+  padding: 8px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 14px;
+  transition:
+    background-color 0.2s,
+    transform 0.1s;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn:hover {
+  background-color: var(--accent-color);
+  color: white;
+  border-color: var(--accent-color);
+}
+
+.btn:active {
+  transform: scale(0.95);
+}
+
+.btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background-color: var(--secondary-color);
+  color: var(--text-color);
+  border-color: var(--border-color);
+}
+
+#page-info {
+  display: flex;
+  align-items: center;
+}
+
+#page-num {
+  /* width: 50px; */
+  /* text-align: center; */
+  background-color: transparent;
+  border: none;
+  color: var(--text-color);
+  /* border-radius: 5px; */
+  /* padding: 8px; */
+  /* margin: 0 5px; */
+  font-size: 1rem;
+  -moz-appearance: textfield;
+}
+#page-num::-webkit-outer-spin-button,
+#page-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+
+/* MODIFIED: Page navigation moved to a floating panel at the bottom */
+#page-nav {
+  position: fixed;
+  bottom: 20px;
+  right: 0;
+  transform: translateX(-50%);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* background-color: var(--primary-color); */
+  /* padding: 8px 15px; */
+  /* border-radius: 25px; */ /* Pill shape */
+  /* box-shadow: 0 4px 12px var(--shadow-color); */
+  /* border: 1px solid var(--border-color); */
+}
+
+/* --- 4. Crop Controls --- */
+#crop-controls {
+  position: fixed;
+  bottom: -250px; /* Adjusted for slightly larger panel */
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: var(--primary-color);
+  padding: 15px 20px;
+  border-radius: 10px 10px 0 0;
+  box-shadow: 0 -5px 20px var(--shadow-color);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: bottom 0.3s ease-in-out;
+  width: 90%;
+  max-width: 500px;
+  border: 1px solid var(--border-color);
+}
+
+#crop-controls.visible {
+  bottom: 0;
+}
+
+.crop-slider-group {
+  display: grid;
+  grid-template-columns: 60px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.crop-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  background: var(--secondary-color);
+  border-radius: 5px;
+  outline: none;
+}
+
+.crop-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: var(--accent-color);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.crop-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: var(--accent-color);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* --- 5. Outline / Table of Contents --- */
+#outline-container {
+  position: fixed;
+  top: 0;
+  left: -300px;
+  width: 300px;
+  height: 100%;
+  background-color: var(--primary-color);
+  /* box-shadow: 2px 0 10px var(--shadow-color); */
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  transition: left 0.3s ease-in-out;
+}
+
+#outline-container.visible {
+  left: 0;
+}
+
+#outline-header {
+  padding: 15px;
+  font-size: 18px;
+  font-weight: bold;
+  border-bottom: 1px solid var(--border-color);
+}
+
+#outline-content {
+  flex-grow: 1;
+  overflow-y: auto;
+  padding: 10px 0;
+}
+
+#outline-content ul {
+  list-style-type: none;
+}
+
+#outline-content li a {
+  display: block;
+  padding: 10px 15px;
+  color: var(--text-color);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.2s;
+}
+
+#outline-content li a:hover {
+  background-color: var(--accent-color);
+  color: white;
+}
+
+#outline-content ul ul {
+  padding-left: 20px;
+}
+
+#outline-content .no-outline {
+  padding: 20px;
+  text-align: center;
+  color: #6c757d;
+}
+
+/* --- 6. Initial State & Loader --- */
+#welcome-screen,
+#loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(255, 255, 255, 0.7);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  z-index: 999;
+  backdrop-filter: blur(4px);
+}
+
+#welcome-screen {
+  display: none;
+}
+
+#welcome-screen h1 {
+  margin-bottom: 20px;
+}
+
+#loader {
+  display: none;
+  font-size: 1.2em;
+}
+
+.spinner {
+  border: 4px solid var(--secondary-color);
+  border-top: 4px solid var(--accent-color);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
+  margin-bottom: 15px;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+#file-input-label {
+  display: inline-block;
+  padding: 12px 25px;
+  font-size: 16px;
+  background-color: var(--accent-color);
+  color: white;
+}
+
+input[type='file'] {
+  display: none;
+}
+
+/* --- 7. Mobile-specific Tweaks --- */
+@media (max-width: 768px) {
+  #toolbar {
+    justify-content: center;
+  }
+  #app-container.outline-visible {
+    transform: translateX(250px);
+  }
+  #outline-container {
+    width: 250px;
+    left: -250px;
+  }
+}
+
+div#page-nav > button {
+  display: none;
+}

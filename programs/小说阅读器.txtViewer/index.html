@@ -1,0 +1,1355 @@
+<html>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, maximum-scale=1.0,user-scalable=no, initial-scale=1"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="transparent" />
+  <script>
+    class Modal {
+      constructor() {
+        this.container_ = document.body
+      }
+
+      showModal(msg, onclose, input = null) {
+        let panel = document.createElement('div')
+        panel.className = 'modal-panel'
+        let closeModal = (ok) => {
+          this.container_.removeChild(panel)
+          onclose(ok)
+        }
+        panel.onclick = () => closeModal(false)
+        let div = document.createElement('div')
+        div.onclick = (ev) => ev.stopPropagation()
+        let title = document.createElement('h1')
+        title.innerText = msg
+        let btnGroups = document.createElement('div')
+        btnGroups.classList.add('btn-groups')
+        let btnOk = document.createElement('input')
+        btnOk.type = 'button'
+        btnOk.value = '确定'
+        btnOk.onclick = () => closeModal(true)
+        let btnCancle = document.createElement('input')
+        btnCancle.type = 'button'
+        btnCancle.value = '取消'
+        btnCancle.onclick = () => closeModal(false)
+        div.appendChild(title)
+        if (input) {
+          div.appendChild(input)
+          div.addEventListener('keydown', (k) => {
+            if (k && k.key === 'Enter') {
+              k.stopPropagation()
+              closeModal(true)
+              return
+            }
+            if (k && k.key === 'Escape') {
+              k.stopPropagation()
+              closeModal(false)
+              return
+            }
+          })
+        }
+        div.appendChild(btnGroups)
+        btnGroups.appendChild(btnOk)
+        btnGroups.appendChild(btnCancle)
+        panel.appendChild(div)
+        this.container_.appendChild(panel)
+        let focusEle = input || btnOk || btnCancle
+        focusEle.focus()
+      }
+
+      prompt(/**@type string */ msg, /**@type any */ defValue = null, opt) {
+        return new Promise((resolve) => {
+          let txbInput = document.createElement('input')
+          txbInput.type = 'input'
+          txbInput.value = defValue
+          if (opt) {
+            txbInput.type = opt.type
+            txbInput.max = opt.max
+            txbInput.min = opt.min
+            txbInput.step = opt.step
+          }
+          ;[('autocomplete', 'autocorrect', 'autocapitalize')].forEach((prop) =>
+            txbInput.setAttribute(prop, 'off'),
+          )
+          ;['spellcheck'].forEach((prop) =>
+            txbInput.setAttribute(prop, 'false'),
+          )
+          this.showModal(
+            msg,
+            (ok) => {
+              if (ok) {
+                resolve(txbInput.value)
+              } else {
+                resolve(null)
+              }
+            },
+            txbInput,
+          )
+        })
+      }
+
+      confirm(/**@type string */ msg) {
+        return new Promise((resolve) => {
+          this.showModal(msg, (ok) => resolve(!!ok))
+        })
+      }
+
+      popup(/**@type HTMLElement */ ele, callback = null, showClose = true) {
+        return new Promise((resolve) => {
+          let panel = document.createElement('div')
+          panel.className = 'popup-panel'
+          let closeModal = (ok) => {
+            try {
+              this.container_.removeChild(panel)
+            } catch {}
+            resolve(ok)
+          }
+          if (showClose) {
+            let btnClose = document.createElement('span')
+            // btnClose.innerText = '×';
+            btnClose.classList.add('close')
+            btnClose.onclick = () => closeModal(false)
+            panel.appendChild(btnClose)
+          }
+          panel.appendChild(ele)
+          this.container_.appendChild(panel)
+          if (callback) {
+            callback(closeModal)
+          }
+        })
+      }
+
+      toast(msg, timeout = 1000) {
+        return new Promise((resolve) => {
+          let panel = document.createElement('div')
+          panel.className = 'toast-panel'
+          let div = document.createElement('div')
+          panel.appendChild(div)
+          let span = document.createElement('span')
+          span.innerText = msg
+          div.appendChild(span)
+          this.container_.appendChild(panel)
+          setTimeout(() => {
+            this.container_.removeChild(panel)
+            resolve()
+          }, timeout)
+        })
+      }
+    }
+
+    const sleep = (timeout) =>
+      new Promise((resolve) => setTimeout(resolve, timeout))
+
+    class LineInfo {
+      constructor(
+        /**@type number */ x,
+        /**@type number */ y,
+        /**@type number */ ymin,
+        /**@type number */ yRealMin,
+        /**@type number */ yRealMax,
+        /**@type number */ offset,
+        /**@type string */ text,
+      ) {
+        this.x = x
+        this.y = y
+        this.ymin = ymin
+        this.yRealMax = yRealMax
+        this.yRealMin = yRealMin
+        this.offset = offset
+        this.text = text
+      }
+    }
+
+    class TextRender {
+      constructor(/**@type HTMLElement*/ root) {
+        this.root_ = root
+        this.canvas_ = document.createElement('canvas')
+        this.measureCanvas_ = document.createElement('canvas')
+        this.canvas_.onclick = (ev) => this.onMouseClick_(ev)
+        this.canvas_.onmousedown = (ev) => this.onMouseDown_(ev)
+        this.canvas_.onmousemove = (ev) => this.onMouseMove_(ev)
+        this.canvas_.onmouseup = (ev) => this.onMouseUp_(ev)
+        this.canvas_.onmouseleave = (ev) => this.onMouseUp_(ev)
+        this.root_.appendChild(this.canvas_)
+        /**@type LineInfo[] */
+        this.lineInfos_ = []
+        this.movingCheckPeriod_ = 200
+      }
+
+      onMouseClick_() {
+        if (this.allowCancleSelection_) {
+          this.select_(null, null)
+        }
+      }
+
+      onMouseDown_(ev) {
+        this.isMouseDown_ = true
+        setTimeout(() => {
+          if (!this.isMouseDown_) {
+            return
+          }
+          this.isSelecting_ = true
+          this.allowCancleSelection_ = false
+          this.lastMovingCheck_ = 0
+          this.mouseDownChar_ = { toGetFrom: ev }
+        }, 300)
+      }
+
+      onMouseMove_(ev) {
+        if (!this.isSelecting_ || !this.mouseDownChar_) {
+          return
+        }
+        const now = Date.now()
+        if (now - this.lastMovingCheck_ < this.movingCheckPeriod_) {
+          return
+        }
+        this.lastMovingCheck_ = now
+        if (this.mouseDownChar_.toGetFrom) {
+          this.mouseDownChar_ = this.findCharAt_(this.mouseDownChar_.toGetFrom)
+          return
+        }
+        this.mouseChar_ = this.findCharAt_(ev)
+        this.mouseChar_ && this.select_(this.mouseDownChar_, this.mouseChar_)
+      }
+
+      onMouseUp_(/**@type MouseEvent */ ev) {
+        this.isMouseDown_ = false
+        this.mouseDownChar_ = null
+        if (this.isSelecting_) {
+          this.isSelecting_ = false
+          this.selection_ = this.getSelection_(
+            this.hightlightStartChar_,
+            this.hightlightEndChar_,
+          )
+          setTimeout(() => {
+            this.allowCancleSelection_ = true
+            if (this.onSelectChange) {
+              this.onSelectChange(this.selection_)
+            }
+          }, 0)
+        }
+      }
+
+      getHighlightSlices_(start, end) {
+        const redraws = []
+        if (start.y === end.y) {
+          const left = Math.min(start.x, end.x)
+          const right = Math.max(start.x, end.x)
+          if (left > 0) {
+            redraws.push({
+              x: 0,
+              y: start.y,
+              xend: left,
+              hightlight: 0,
+            })
+          }
+          redraws.push({
+            x: left,
+            y: start.y,
+            xend: right + 1,
+            hightlight: 1,
+          })
+          redraws.push({
+            x: right + 1,
+            y: start.y,
+            hightlight: 0,
+          })
+        } else {
+          let bottom, top
+          if (start.y > end.y) {
+            bottom = start
+            top = end
+          } else {
+            bottom = end
+            top = start
+          }
+          redraws.push({
+            x: 0,
+            y: top.y,
+            xend: top.x,
+            hightlight: 0,
+          })
+          redraws.push({
+            x: top.x,
+            y: top.y,
+            hightlight: 1,
+          })
+          for (let i = top.y + 1; i < bottom.y; i++) {
+            redraws.push({
+              x: 0,
+              y: i,
+              hightlight: 1,
+            })
+          }
+          redraws.push({
+            x: 0,
+            y: bottom.y,
+            xend: bottom.x + 1,
+            hightlight: 1,
+          })
+          redraws.push({
+            x: bottom.x + 1,
+            y: bottom.y,
+            hightlight: 0,
+          })
+        }
+        return redraws
+      }
+
+      resetHighlight_(start, end, clearOnly) {
+        let top = start.y
+        let bottom = end.y
+        this.context_.clearRect(
+          this.lineInfos_[top].x,
+          this.lineInfos_[top].ymin,
+          this.canvas_.width,
+          this.lineInfos_[bottom].yRealMax - this.lineInfos_[top].ymin,
+        )
+        if (clearOnly) {
+          return
+        }
+        for (let i = top; i <= bottom; i++) {
+          const line = this.lineInfos_[i]
+          this.context_.fillText(line.text, line.x, line.y)
+        }
+      }
+
+      hightlight_(start, end) {
+        this.resetHighlight_(start, end, true)
+        const slices = this.getHighlightSlices_(start, end)
+        const style = this.context_.fillStyle
+        const hightlightStyle = this.hightlightColor_
+
+        for (const i of slices) {
+          this.context_.fillStyle = i.hightlight ? hightlightStyle : style
+          const line = this.lineInfos_[i.y]
+          const offset =
+            line.x + this.context_.measureText(line.text.slice(0, i.x)).width
+          this.context_.fillText(line.text.slice(i.x, i.xend), offset, line.y)
+        }
+
+        this.context_.fillStyle = style
+      }
+
+      sort_(start, end) {
+        if (!start || !end) {
+          return [null, null]
+        }
+        if (start.y == end.y) {
+          if (start.x > end.x) {
+            return [end, start]
+          } else {
+            return [start, end]
+          }
+        }
+        if (start.y > end.y) {
+          return [end, start]
+        } else {
+          return [start, end]
+        }
+      }
+
+      getSelection_(start, end) {
+        if (!start || !end) {
+          return null
+        }
+        const startLine = this.lineInfos_[start.y]
+        const endLine = this.lineInfos_[end.y]
+        const offset = startLine.offset + start.x
+        const endOffset = endLine.offset + end.x + 1
+        const text = this.content_.slice(offset, endOffset)
+        const length = text.length
+        return {
+          offset,
+          text,
+          length,
+        }
+      }
+
+      select_(start, end) {
+        ;[start, end] = this.sort_(start, end)
+        if (
+          start &&
+          end &&
+          this.hightlightStartChar_ &&
+          this.hightlightStartChar_.x == start.x &&
+          this.hightlightStartChar_.y == start.y &&
+          this.hightlightEndChar_ &&
+          this.hightlightEndChar_.x === end.x &&
+          this.hightlightEndChar_.y === end.y
+        ) {
+          return
+        }
+
+        this.hightlightStartChar_ &&
+          this.hightlightEndChar_ &&
+          this.resetHighlight_(
+            this.hightlightStartChar_,
+            this.hightlightEndChar_,
+          )
+
+        this.hightlightStartChar_ = start
+        this.hightlightEndChar_ = end
+        this.hightlightStartChar_ &&
+          this.hightlightEndChar_ &&
+          this.hightlight_(this.hightlightStartChar_, this.hightlightEndChar_)
+      }
+
+      findCharAt_({ x: canvasX, y: canvasY }) {
+        const y = this.lineInfos_.findIndex(
+          (l) => l.yRealMax > canvasY && l.yRealMin < canvasY,
+        )
+        const line = this.lineInfos_[y]
+        if (!line) {
+          return null
+        }
+        const char = this.getLength_(
+          this.context_,
+          line.text,
+          canvasX,
+          this.fullLineLength_,
+          this.perWidth_,
+        )
+        let x = char.length - 1
+        return { x, y }
+      }
+
+      getOneLine_(/**@type string */ content, /**@type number */ offset) {
+        let end = offset
+        while (content[end] && content[end] !== '\n') {
+          end++
+        }
+        return [
+          content.slice(offset, content[end - 1] === '\r' ? end - 1 : end),
+          end + 1,
+        ]
+      }
+
+      getLength_(ctx, p, pageWidth, fullLineLength, perWidth) {
+        let res = this.findMax_(
+          0,
+          p.length,
+          fullLineLength,
+          pageWidth,
+          perWidth,
+          (x, y, dx) => {
+            const next = x + dx
+            const abs_dy = ctx.measureText(
+              dx > 0 ? p.slice(x, next) : p.slice(next, x),
+            ).width
+            y = dx > 0 ? y + abs_dy : y - abs_dy
+            return { x: next, y }
+          },
+        )
+        return {
+          length: res.x,
+          fullLineLength: res.xinit,
+          perWidth: res.k,
+          width: res.y,
+        }
+      }
+
+      findMax_(
+        xmin,
+        xmax,
+        xinit,
+        ymax,
+        k,
+        /**@type {( x:number,  y:number, dx:number)=>{x:number, y:number}}*/ f,
+      ) {
+        let dx = xinit
+        let x = 0
+        let y = 0
+        let [min, max] = [xmin, xmax]
+        let comfirmax_ = false
+        let comfirmin_ = false
+        let remainTimes = 1000
+        let checkMax = false
+        while (true) {
+          if (remainTimes-- < 0) {
+            throw 'timeout'
+          }
+          ;({ x, y } = f(x, y, dx))
+          k = y / x
+          let dy = ymax - y
+          if (dy == 0) {
+            if (x > xmax) {
+              x = xmax
+              break
+            } else {
+              xinit = x
+              break
+            }
+          }
+          if (dy > 0) {
+            if (x > xmax) {
+              x = xmax
+              break
+            }
+            if (dx == -1) {
+              xinit = x
+              break
+            }
+            min = Math.max(min, x)
+            comfirmin_ = true
+            dx = Math.ceil(dy / k)
+          } else {
+            if (dx == 1) {
+              x--
+              xinit = x
+              break
+            }
+            comfirmax_ = true
+            max = Math.min(max, x)
+            dx = Math.floor(dy / k)
+          }
+          if (!checkMax && max == min + 1) {
+            dx = max - x
+            checkMax = true
+            continue
+          }
+          if (max <= min + 1) {
+            x = min
+            xinit = x
+            break
+          }
+          if (comfirmax_ && comfirmin_) {
+            dx = Math.floor((max + min) / 2) - x
+          } else {
+            dx = Math.min(max - x, dx)
+            dx = Math.max(min - x, dx)
+          }
+        }
+        return { x, xinit, y, k }
+      }
+
+      measurePage_(
+        /**@tye HTMLCanvasElement */ canvas,
+        /**@type string */ content,
+        /**@type number */ offset,
+        /**@type number */ fontSize,
+        /**@type string */ fontFamily,
+        /**@type number */ width,
+        /**@type number */ height,
+        /**@type number */ lineHeight,
+        padding,
+        includeLineInfo = true,
+        hightLimit = true,
+      ) {
+        const lineInfos = []
+        canvas.width = width
+        canvas.height = height
+        let pageWidth = canvas.width - padding.left - padding.right
+        let pageHeight = canvas.height - padding.top - padding.bottom
+        let pOffset = offset
+        let p
+        const ctx = canvas.getContext('2d')
+        ctx.font = `${fontSize}px ${fontFamily}`
+        let xLength = ctx.measureText('x').width
+        let top = padding.top + lineHeight
+        let lowestTop = padding.top + pageHeight
+        let fullLineLength = Math.floor(pageWidth / xLength)
+        let perWidth = xLength
+        while (true) {
+          offset = pOffset
+          ;[p, pOffset] = this.getOneLine_(content, pOffset)
+          while (p.length) {
+            const info = this.getLength_(
+              ctx,
+              p,
+              pageWidth,
+              fullLineLength,
+              perWidth,
+            )
+            fullLineLength = info.fullLineLength
+            perWidth = info.perWidth
+            includeLineInfo &&
+              lineInfos.push(
+                new LineInfo(
+                  padding.left,
+                  top,
+                  top - lineHeight,
+                  top - fontSize,
+                  top + fontSize * 0.2,
+                  offset,
+                  content.slice(offset, offset + info.length),
+                ),
+              )
+            offset += info.length
+            top += lineHeight
+            if ((hightLimit && top > lowestTop) || offset >= content.length) {
+              return { offset, lineInfos, fullLineLength, perWidth, top }
+            }
+            p = p.slice(info.length)
+          }
+          offset++
+          top += padding.para
+          if (offset >= content.length || (hightLimit && top > lowestTop)) {
+            return { offset, lineInfos, fullLineLength, perWidth, top }
+          }
+        }
+      }
+
+      page(
+        /**@type string */ content,
+        /**@type number */ offset = 0,
+        onpage = null,
+        cancleToken = {},
+      ) {
+        return new Promise(async (resolve) => {
+          this.measureCanvas_.width = this.root_.clientWidth * this.ratio_
+          this.measureCanvas_.height = this.root_.clientHeight * this.ratio_
+          let pageWidth =
+            this.measureCanvas_.width - this.padding_.left - this.padding_.right
+          let pageHeight =
+            this.measureCanvas_.height -
+            this.padding_.top -
+            this.padding_.bottom
+          const ctx = this.measureCanvas_.getContext('2d')
+          ctx.font = `${this.fontSize_}px ${this.fontFamily_}`
+          let perWidth = ctx.measureText('x').width
+          let fullLineLength = Math.floor(pageWidth / perWidth)
+          let lineCount = Math.floor(pageHeight / this.lineHeight_)
+          this.fullPageLength_ = fullLineLength * lineCount
+          if (this.fullPageLength_ == 0) {
+            return
+          }
+          const offset_bk = offset
+          let page = 0
+          while (offset < content.length) {
+            await sleep(0)
+            if (cancleToken.cancled) {
+              resolve()
+              return
+            }
+            const pageRes = this.measurePage_(
+              this.measureCanvas_,
+              content,
+              offset,
+              this.fontSize_,
+              this.fontFamily_,
+              this.measureCanvas_.width,
+              this.measureCanvas_.height,
+              this.lineHeight_,
+              this.padding_,
+              false,
+              true,
+            )
+            onpage && onpage(page, offset)
+            offset = pageRes.offset
+            page++
+          }
+
+          page = 0
+          offset = offset_bk
+          while (offset > 0) {
+            await sleep(0)
+            if (cancleToken.cancled) {
+              resolve()
+              return
+            }
+            const maxOffset = this.measurePage_(
+              this.measureCanvas_,
+              content,
+              offset,
+              this.fontSize_,
+              this.fontFamily_,
+              this.measureCanvas_.width,
+              this.measureCanvas_.height,
+              this.lineHeight_,
+              this.padding_,
+              false,
+              true,
+            ).offset
+
+            const res = this.findMax_(
+              0,
+              offset,
+              this.fullPageLength_,
+              maxOffset - offset,
+              maxOffset / this.fullPageLength_,
+              (x, _, dx) => {
+                x += dx
+                const pageRes = this.measurePage_(
+                  this.measureCanvas_,
+                  content,
+                  offset - x,
+                  this.fontSize_,
+                  this.fontFamily_,
+                  this.measureCanvas_.width,
+                  this.measureCanvas_.height,
+                  this.lineHeight_,
+                  this.padding_,
+                  false,
+                  true,
+                )
+                return {
+                  x: x,
+                  y: maxOffset - pageRes.offset,
+                }
+              },
+            )
+            this.fullPageLength_ = Math.floor(maxOffset / res.xinit)
+            const nextOffset = offset
+            offset -= res.x
+            page--
+            onpage &&
+              onpage(
+                page,
+                Math.max(offset, 0),
+                offset > 0 ? nextOffset : undefined,
+              )
+          }
+          resolve()
+        })
+      }
+
+      setStyle({
+        /**@type number */ fontSize,
+        /**@type string */ fontFamily,
+        /**@type string */ color,
+        /**@type string */ hightcolor,
+      }) {
+        const devicePixelRatio = window.devicePixelRatio || 1
+        const ctx = this.canvas_.getContext('2d')
+        const backingStoreRatio =
+          ctx.webkitBackingStorePixelRatio ||
+          ctx.mozBackingStorePixelRatio ||
+          ctx.msBackingStorePixelRatio ||
+          ctx.oBackingStorePixelRatio ||
+          ctx.backingStorePixelRatio ||
+          1
+        this.ratio_ = devicePixelRatio / backingStoreRatio
+        this.color_ = color
+        this.hightlightColor_ = hightcolor
+        fontSize *= this.ratio_
+        this.fontSize_ = fontSize
+        this.fontFamily_ = fontFamily
+        this.lineHeight_ = fontSize * 1.2
+        this.padding_ = {
+          left: 10,
+          top: 10,
+          right: 10,
+          bottom: 10,
+          para: 0.4 * this.lineHeight_,
+        }
+      }
+
+      rend(
+        /**@type string */ content,
+        /**@type number */ offset,
+        /**@type number */ nextOffset,
+      ) {
+        this.content_ = content.slice(offset, nextOffset)
+        this.nextOffset_ = nextOffset
+        this.canvas_.width = this.root_.clientWidth * this.ratio_
+        this.canvas_.height = this.root_.clientHeight * this.ratio_
+        this.context_ = this.canvas_.getContext('2d')
+        this.context_.font = `${this.fontSize_}px ${this.fontFamily_}`
+        const {
+          offset: newOffset,
+          lineInfos,
+          fullLineLength,
+          perWidth,
+        } = this.measurePage_(
+          this.measureCanvas_,
+          this.content_,
+          0,
+          this.fontSize_,
+          this.fontFamily_,
+          this.canvas_.width,
+          this.canvas_.height,
+          this.lineHeight_,
+          this.padding_,
+        )
+        this.fullLineLength_ = fullLineLength
+        this.perWidth_ = perWidth
+        this.lineInfos_ = lineInfos
+        this.context_.fillStyle = this.color_
+        for (const info of this.lineInfos_) {
+          this.context_.fillText(info.text, info.x, info.y)
+        }
+        return newOffset
+      }
+    }
+
+    class ResizeWatcher {
+      constructor(target = window) {
+        /**@type Window & typeof globalThis*/
+        this.target_ = target
+        this.target_.onresize = (ev) => this.onResize_(ev)
+        this.resizeThreshold_ = 10
+        this.callbacks_ = []
+        this.isWatching_ = false
+        this.checkThreshold_ = 200
+      }
+      register(callback) {
+        callback && this.callbacks_.push(callback)
+        if (!this.isWatching_) {
+          this.isWatching_ = true
+          this.lastCheckTime_ = 0
+          this.lastW_ = this.target_.innerWidth
+          this.lastH_ = this.target_.innerHeight
+        }
+      }
+
+      unregister(callback) {
+        if (!callback) {
+          return
+        }
+        const idx = this.callbacks_.findIndex((c) => c === callback)
+        if (idx < 0) {
+          return
+        }
+        this.callbacks_.splice(idx, 1)
+        if (this.callbacks_.length === 0) {
+          this.isWatching_ = false
+        }
+      }
+
+      onResize_(/**@type UIEvent*/ ev) {
+        if (!this.isWatching_) {
+          return
+        }
+        const now = Date.now()
+        if (now - this.lastCheckTime_ < this.checkThreshold_) {
+          return
+        }
+        this.lastCheckTime_ = now
+        let w = this.target_.innerWidth
+        let h = this.target_.innerHeight
+
+        if (
+          Math.abs(this.lastW_ - w) < this.resizeThreshold_ &&
+          Math.abs(this.lastH_ - h) < this.resizeThreshold_
+        ) {
+          return
+        }
+        this.lastW_ = w
+        this.lastH_ = h
+        for (const callback of this.callbacks_) {
+          callback(w, h)
+        }
+      }
+    }
+
+    /**@type { (file:Blob, type: 'ArrayBuffer' | 'DataURL' | 'Text')=>Promise<any> } */
+
+    const readFile = (file, type = 'ArrayBuffer') => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          resolve(reader.result)
+        }
+        reader.onerror = reject
+        reader.onabort = reject
+        reader['readAs' + type](file)
+      })
+    }
+
+    class FileSelector {
+      constructor(/**@type HTMLElement */ root = document.body) {
+        if (!window.$localStorage) {
+          this.btnFile_ = document.createElement('input')
+          this.btnFile_.style.display = 'none'
+          this.btnFile_.type = 'file'
+          root.appendChild(this.btnFile_)
+        }
+      }
+
+      selectFile(
+        mimeType = '*',
+        /**@type { 'ArrayBuffer' | 'DataURL' | 'Text' } */ format = 'ArrayBuffer',
+        /**@type { { (result :{file:File, data: ArrayBuffer | String }):any} } */
+        callback,
+      ) {
+        if (this.btnFile_) {
+          this.btnFile_.accept = mimeType
+          this.btnFile_.onchange = async () => {
+            this.btnFile_.onchange = null
+            const file = this.btnFile_.files[0]
+            if (!file) {
+              return
+            }
+            const data = await readFile(file, format)
+            callback({ file, data })
+          }
+          this.btnFile_.click()
+          return
+        }
+        window.$localStorage.openFile(mimeType, format).then((res) => {
+          callback(res)
+        })
+      }
+    }
+
+    class App {
+      constructor(window) {
+        this.window_ = window
+        try {
+          this.storage_ = window.$localStorage || window.localStorage
+        } catch {
+          this.storage_ = {
+            getItem: () => '',
+            setItem: () => true,
+          }
+        }
+      }
+      async launch() {
+        if (window.$window) {
+          await window.$window.toggleFullscreen(true)
+          await sleep(0)
+        }
+        this.root_ = document.getElementById('app')
+        document.addEventListener('keydown', (ev) => this.handlerKeys_(ev))
+        this.logoContainer_ = document.getElementById('logoContainer')
+        this.tryOpenFile_ = async () => {
+          if (this.isLoadingFile_) {
+            return
+          }
+
+          if (window.$file) {
+            const path = await window.$file.path()
+            const name = path.split('/').pop()
+            const content = await window.$file.text()
+            this.loadFile_({ name }, content)
+            return
+          }
+          this.fileSelector_.selectFile('text/plain', 'Text', async (res) => {
+            if (res) {
+              await this.loadFile_(res.file, res.data)
+            }
+          })
+        }
+        this.keyBindings_ = {
+          'C-O': this.tryOpenFile_,
+          'C-R': () => window.location.reload(),
+          ARROWRIGHT: () => this.pageDown_(),
+          ARROWLEFT: () => this.pageUp_(),
+        }
+        new ResizeWatcher(window).register(
+          () => this.fileContent_ && this.reload_(),
+        )
+        this.readerContainer_ = document.getElementById('readerContainer')
+        this.readerContainer_.onclick = (ev) => this.handleClicks_(ev)
+        this.textRender_ = new TextRender(this.readerContainer_)
+        this.fileSelector_ = new FileSelector(this.root_)
+        this.logoContainer_.addEventListener('click', this.tryOpenFile_)
+        this.clickResions_ = [
+          '11066666044',
+          '11066666044',
+          '11000000022',
+          '11003330022',
+          '11003330022',
+          '11003330022',
+          '11000000022',
+          '22222222255',
+          '22222222255',
+        ]
+        this.themes_ = [
+          {
+            fontSize: 18,
+            color: 'black',
+            hightcolor: 'blue',
+            fontFamily: 'serif',
+            background: 'white',
+          },
+          {
+            fontSize: 18,
+            color: 'darkslateblue',
+            hightcolor: 'red',
+            fontFamily: 'serif',
+            background: '#f6f6e2',
+          },
+          {
+            fontSize: 18,
+            color: '#eee',
+            hightcolor: 'red',
+            fontFamily: 'serif',
+            background: '#333',
+          },
+        ]
+        this.clickResionsHeight_ = this.clickResions_.length
+        this.clickResionsWidth_ = this.clickResions_[0].length
+        /**@type Map<number,number> */
+        this.pages_ = new Map()
+        this.modal_ = new Modal()
+        await this.tryOpenFile_()
+      }
+
+      handleClicks_({ x, y }) {
+        const px = Math.floor(
+          (x * this.clickResionsWidth_) / this.readerContainer_.clientWidth,
+        )
+        const py = Math.floor(
+          (y * this.clickResionsHeight_) / this.readerContainer_.clientHeight,
+        )
+        let type = this.clickResions_[py][px] >>> 0
+        switch (type) {
+          case 1:
+            this.pageUp_()
+            break
+          case 2:
+            this.pageDown_()
+            break
+          case 3:
+            this.tryOpenFile_()
+            break
+          case 4:
+            this.changeFullscreen_()
+            break
+          case 5:
+            this.changeTheme_()
+            break
+          case 6:
+            this.goto_()
+            break
+        }
+      }
+
+      async goto_() {
+        let res = await this.modal_.prompt(
+          '转到',
+          Math.floor((this.currentOffset_ * 100) / this.fileContent_.length),
+          {
+            type: 'range',
+            max: 100,
+            min: 0,
+          },
+        )
+        if (!res) {
+          return
+        }
+        this.currentOffset_ = Math.floor(
+          (this.fileContent_.length * (res >>> 0)) / 100,
+        )
+        await this.reload_()
+      }
+
+      changeFullscreen_() {
+        this.root_.requestFullscreen()
+      }
+
+      handlerKeys_(/**@type KeyboardEvent */ ev) {
+        let keyStr = `${ev.ctrlKey ? 'C-' : ''}${ev.shiftKey ? 'S-' : ''}${
+          ev.altKey ? 'A-' : ''
+        }${ev.key.toUpperCase()}`
+        if (this.keyBindings_[keyStr]) {
+          ev.stopPropagation()
+          ev.preventDefault()
+          this.keyBindings_[keyStr]()
+        }
+      }
+
+      async pageUp_() {
+        await this.loadPage_(this.currentPageIdx_ - 1)
+      }
+
+      async pageDown_() {
+        await this.loadPage_(this.currentPageIdx_ + 1)
+      }
+
+      async paging_() {
+        if (this.reloadCancleSource_) {
+          this.reloadCancleSource_.cancled = true
+        }
+        const cancleSource = {}
+        this.reloadCancleSource_ = cancleSource
+        let firstPage = 0
+        const onpage = (page, offset, nextOffset) => {
+          if (page < firstPage) {
+            firstPage = page
+          }
+          this.pages_.set(page, { offset, nextOffset })
+        }
+        let start = Date.now()
+        await this.textRender_.page(
+          this.fileContent_,
+          this.zeroPageOffset_,
+          onpage,
+          {
+            fontSize: this.fontSize_,
+          },
+          cancleSource,
+        )
+        if (cancleSource.cancled) {
+          return
+        }
+        if (this.zeroPageOffset_ > 0) {
+          let newOffsets = new Map()
+          for (const [page, offset] of this.pages_) {
+            newOffsets.set(page - firstPage, offset)
+          }
+          this.currentPageIdx_ -= firstPage
+          this.pages_ = newOffsets
+          this.zeroPageOffset_ = 0
+        }
+        console.log(`Page Finished: ${(Date.now() - start) / 1000}s`)
+      }
+
+      async loadPage_(pageIdx) {
+        if (pageIdx < 0) {
+          return
+        }
+        if (this.pages_.has(pageIdx)) {
+          this.currentPageIdx_ = pageIdx
+          const page = this.pages_.get(this.currentPageIdx_)
+          this.currentOffset_ = page.offset
+          const nextOffset =
+            page.offset +
+            this.textRender_.rend(
+              this.fileContent_,
+              page.offset,
+              page.nextOffset,
+            )
+          this.storage_.setItem(`${this.fileName_}_offset`, this.currentOffset_)
+          if (
+            this.pages_.has(this.currentPageIdx_ + 1) &&
+            this.pages_.get(this.currentPageIdx_ + 1).offset !== nextOffset &&
+            nextOffset != this.fileContent_.length
+          ) {
+            this.paging_()
+            console.log(page, nextOffset)
+          }
+        }
+      }
+
+      async changeTheme_() {
+        let idx = this.themes_.findIndex((t) => t === this.currentTheme_)
+        idx = (idx + 1) % this.themes_.length
+        this.currentTheme_ = this.themes_[idx]
+        this.fileContent_ && (await this.reload_())
+        this.root_.style.background = this.currentTheme_.background
+        if(window.$window){
+          window.$window.toggleFullscreen({bg:this.currentTheme_.background})
+        }
+      }
+
+      async reload_() {
+        this.pages_ = new Map()
+        this.zeroPageOffset_ = this.currentOffset_
+        this.pages_.set(0, { offset: this.currentOffset_ })
+        this.textRender_.setStyle(this.currentTheme_)
+        this.paging_()
+        await this.loadPage_(0)
+      }
+
+      async loadFile_(/**@type File*/ file, content) {
+        if (!this.themeInited_) {
+          this.changeTheme_()
+          this.themeInited_ = true
+        }
+        this.isLoadingFile_ = true
+        this.logoContainer_.classList.add('hidden')
+        this.readerContainer_.classList.remove('hidden')
+        this.fileName_ = file.name
+        this.fileContent_ = content || (await readFile(file))
+        const offset = await this.storage_.getItem(`${this.fileName_}_offset`)
+        this.currentOffset_ = Math.min(
+          parseInt(offset) || 0,
+          this.fileContent_.length,
+        )
+        await this.reload_()
+        this.isLoadingFile_ = false
+      }
+    }
+
+    window.onload = async () => {
+      const app = new App(window)
+      window.app = app
+      await app.launch()
+    }
+  </script>
+  <style>
+    html,
+    body,
+    #app {
+      height: 100%;
+      margin: 0;
+    }
+  </style>
+  <style>
+    .toast-panel,
+    .modal-panel,
+    .popup-panel {
+      position: fixed;
+      display: flex;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 999;
+      padding: 10px;
+    }
+
+    .toast-panel {
+      flex-direction: column-reverse;
+      pointer-events: none;
+    }
+
+    .popup-panel {
+      padding: 0;
+      background: #00000080;
+    }
+
+    .popup-panel > * {
+      flex: 1;
+    }
+
+    .modal-panel {
+      background-color: #00000080;
+    }
+
+    .toast-panel > div {
+      background-color: #00000080;
+      margin: 20px auto;
+      padding: 2px 5px;
+      border-radius: 0.25em;
+    }
+
+    .toast-panel > div > span {
+      font-size: 1.25em;
+      color: white;
+    }
+
+    .modal-panel > div {
+      background-color: white;
+      border-radius: 8px;
+      width: 80%;
+      margin: auto;
+      padding: 10px 20px;
+      border: #c0c0c0 solid 1px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-panel > div > h1 {
+      font-size: 1.25em;
+      margin-block-start: 0.33em;
+    }
+
+    .modal-panel > div > input[type='input'] {
+      background: #fff;
+      /* flex: 1; */
+      height: 3em;
+      font-size: 1em;
+      /* padding: 5px; */
+      margin: 5px 10px;
+      border: #c0c0c0 solid 1px;
+      border-radius: 8px;
+      outline: 0 !important;
+      color: -internal-light-dark-color(black, white);
+      background-color: -internal-light-dark-color(white, black);
+    }
+
+    .btn-groups {
+      display: flex;
+      margin: 0 auto;
+      flex-direction: row-reverse;
+    }
+
+    .btn-groups > input[type='button'] {
+      font-size: 1.05em;
+      border-radius: 8px;
+      margin: 8px;
+      padding: 2px 8px;
+      flex: 1;
+    }
+
+    .close {
+      --box-size: 36px;
+      --size: 32px;
+      --half-size: 20px;
+      position: absolute;
+      width: var(--box-size);
+      height: var(--box-size);
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      padding: 2px;
+      background: #00000080;
+      border-radius: var(--size);
+    }
+
+    .close:before,
+    .close:after {
+      position: absolute;
+      left: var(--half-size);
+      content: ' ';
+      height: var(--size);
+      width: 2px;
+      top: 4px;
+      background: white;
+    }
+    .close:before {
+      transform: rotate(45deg);
+    }
+    .close:after {
+      transform: rotate(-45deg);
+    }
+  </style>
+  <style>
+    #app {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      display: flex;
+      background-color: cadetblue;
+      flex-direction: column;
+      padding: 5px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    #app > * {
+      display: flex;
+      flex-direction: column;
+      place-content: center;
+      flex: 1;
+    }
+
+    #logo {
+      margin: 0 auto;
+      display: block;
+      text-align: center;
+      font-size: 6rem;
+      /* font-family: curive; */
+      color: darkslateblue;
+      text-shadow: inset 1px #6a4c4c;
+      box-shadow: 2px 2px 5px;
+      padding: 20px 30px;
+      /* border-radius: 2px; */
+      font-family: serif;
+      /* width: 4em; */
+      /* text-align: center; */
+      /* border-radius: 4em; */
+      /* height: 4em; */
+      background: white;
+      border-radius: 20%;
+    }
+
+    #readerContainer > canvas {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+  <style rel="stylesheet" id="styleFont"></style>
+
+  <body>
+    <div id="app">
+      <div id="logoContainer">
+        <span id="logo">阅</span>
+      </div>
+      <div id="readerContainer" class="hidden"></div>
+    </div>
+  </body>
+</html>

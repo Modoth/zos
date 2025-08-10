@@ -1,0 +1,447 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Base colors for 老黄历 theme */
+:root {
+  --almanac-bg: #fef7e7; /* Aged paper background */
+  --almanac-paper: #ffffff; /* Lighter paper for sections */
+  --almanac-text: #362e2c; /* Dark brown/black text */
+  --almanac-border: #d4c092; /* Goldish brown border */
+  --almanac-accent: #c20c0c; /* Traditional Chinese red */
+  --almanac-light-accent: #e04444; /* Lighter red for hover */
+  --almanac-shadow: rgba(0, 0, 0, 0.05); /* Subtle shadow */
+}
+
+body {
+  font-family:
+    'STKaiti',
+    'KaiTi',
+    'SimSun',
+    serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol'; /* Traditional Chinese font preference */
+  line-height: 1.6;
+  color: var(--almanac-text);
+  /* background-color: var(--almanac-bg); */
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+#app {
+  background-color: var(--almanac-paper);
+  border: 1px solid var(--almanac-border); /* Subtle border */
+  border-radius: 4px; /* Slightly less rounded */
+  box-shadow: 0 2px 8px var(--almanac-shadow); /* More subtle shadow */
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 15px;
+}
+#header {
+  border-bottom: 1px dashed var(--almanac-border); /* Dashed border for traditional feel */
+}
+
+.header button,
+.header select,
+.header input[type='date'] {
+  padding: 8px 15px;
+  border: 1px solid var(--almanac-border);
+  border-radius: 3px; /* Minimal rounding */
+  cursor: pointer;
+  font-size: 1rem;
+  background-color: var(--almanac-bg);
+  color: var(--almanac-text);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.header button:hover,
+.header select:hover {
+  background-color: var(--almanac-light-accent); /* Reddish hover */
+  border-color: var(--almanac-accent);
+  color: white; /* Text color on hover */
+}
+
+.header #currentDateDisplay {
+  font-size: 1.3rem; /* Slightly larger */
+  font-weight: bold;
+  color: var(--almanac-accent); /* Prominent red */
+  margin: 0 10px;
+  min-width: 120px;
+  text-align: center;
+}
+
+#datePicker {
+  flex-grow: 1;
+  min-width: 150px;
+}
+
+#calendarContainer {
+  min-height: 300px;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px; /* Smaller gap */
+  text-align: center;
+}
+
+.calendar-day-name,
+.calendar-day {
+  padding: 10px 5px;
+  border-radius: 2px; /* Minimal rounding */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 70px; /* Slightly taller cells */
+}
+
+.calendar-day-name {
+  font-weight: bold;
+  color: var(--almanac-accent); /* Red day names */
+  background-color: var(--almanac-bg);
+  border: 1px solid var(--almanac-border);
+}
+
+.calendar-day {
+  background-color: var(--almanac-paper);
+  border: 1px solid var(--almanac-border);
+  cursor: pointer;
+  transition:
+    background-color 0.1s,
+    border-color 0.1s,
+    transform 0s; /* Remove transform for less modern feel */
+  position: relative;
+}
+
+.calendar-day:hover {
+  background-color: var(--almanac-light-accent);
+  border-color: var(--almanac-accent);
+  color: white; /* Text color on hover */
+}
+
+.calendar-day.hover .lunar-date {
+  /* Ensure lunar date also changes color on hover */
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.calendar-day.out-of-month {
+  background-color: var(
+    --almanac-bg
+  ); /* Lighter background for out-of-month days */
+  border: 1px dashed var(--almanac-border); /* Dashed border to differentiate */
+  cursor: pointer;
+}
+.calendar-day.out-of-month .gregorian-date,
+.calendar-day.out-of-month .lunar-date {
+  color: var(--almanac-border); /* Muted text color */
+}
+
+/* Ensure hover styles still apply to out-of-month days, overriding muted colors */
+.calendar-day.out-of-month:hover {
+  background-color: var(--almanac-light-accent);
+  border-color: var(--almanac-accent);
+  color: white; /* Text color on hover */
+}
+
+.calendar-day.out-of-month:hover .gregorian-date,
+.calendar-day.out-of-month:hover .lunar-date {
+  color: white; /* Ensure text turns white on hover */
+}
+
+.calendar-day.today {
+  border: 2px solid var(--almanac-accent); /* Strong red border for today */
+  background-color: var(--almanac-bg); /* Keep background subtle */
+}
+
+.calendar-day.selected {
+  background-color: var(--almanac-accent);
+  color: white;
+  border-color: var(--almanac-accent);
+  box-shadow: none; /* No modern shadow */
+}
+
+.calendar-day.selected .lunar-date {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.event-indicator {
+  width: 6px; /* Smaller dot */
+  height: 6px;
+  background-color: var(--almanac-accent); /* Red indicator */
+  border-radius: 50%;
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  border: 1px solid white; /* White border for contrast */
+}
+
+.calendar-day.selected .event-indicator {
+  background-color: white;
+  border: 1px solid var(--almanac-accent); /* Accent border when selected */
+}
+
+.gregorian-date {
+  font-size: 1.3em; /* Slightly larger */
+  font-weight: bold;
+  color: var(--almanac-text); /* Default text color */
+}
+.calendar-day:hover .gregorian-date,
+.calendar-day.selected .gregorian-date {
+  color: white; /* Ensure gregorian date turns white on hover/select */
+}
+
+.lunar-date {
+  font-size: 0.8em; /* Slightly larger */
+  color: var(--almanac-border); /* Muted color for lunar date */
+}
+.calendar-day:hover .lunar-date {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.view-placeholder {
+  text-align: center;
+  padding: 50px;
+  font-size: 1.2rem;
+  color: var(--almanac-text);
+  background-color: var(--almanac-bg);
+  border: 1px dashed var(--almanac-border);
+  border-radius: 4px;
+}
+
+#eventListContainer {
+  padding-top: 20px;
+  border-top: 1px dashed var(--almanac-border);
+}
+
+#eventListContainer h2 {
+  margin-bottom: 15px;
+  color: var(--almanac-accent); /* Red title */
+  font-size: 1.5rem;
+}
+
+.event-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.event-list li {
+  background-color: var(--almanac-bg);
+  border: 1px solid var(--almanac-border);
+  border-radius: 4px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: relative;
+}
+
+.event-list li h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--almanac-accent); /* Red event title */
+}
+
+.event-list li p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--almanac-text);
+}
+
+.event-list li button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: none;
+  border: 1px solid var(--almanac-border); /* Subtle button border */
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--almanac-text);
+  padding: 5px 8px;
+  border-radius: 3px;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s;
+}
+
+.event-list li button:hover {
+  background-color: var(--almanac-light-accent);
+  color: white;
+  border-color: var(--almanac-accent);
+}
+.event-list li .delete-event-btn {
+  right: 65px; /* Adjust position for two buttons */
+  color: var(--almanac-accent); /* Red delete button */
+  border-color: var(--almanac-accent);
+}
+.event-list li .delete-event-btn:hover {
+  background-color: var(--almanac-accent);
+  color: white;
+}
+
+.modal {
+  display: none;
+  position: fixed;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background-color: rgba(0, 0, 0, 0.5); /* Slightly darker overlay */
+  justify-content: center;
+  align-items: center;
+  padding-top: 60px;
+}
+
+.modal-content {
+  background-color: var(--almanac-paper);
+  margin: auto;
+  padding: 25px;
+  border-radius: 8px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2); /* Subtle shadow */
+  width: 90%;
+  max-width: 500px;
+  position: relative;
+  border: 1px solid var(--almanac-border);
+}
+
+.close-button {
+  color: var(--almanac-text);
+  float: right;
+  font-size: 30px; /* Slightly larger */
+  font-weight: normal; /* Less bold */
+  position: absolute;
+  top: 10px;
+  right: 15px;
+}
+
+.close-button:hover,
+.close-button:focus {
+  color: var(--almanac-accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#eventForm label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+  color: var(--almanac-text);
+}
+
+#eventForm input[type='text'],
+#eventForm input[type='date'],
+#eventForm input[type='time'],
+#eventForm textarea {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 15px;
+  border: 1px solid var(--almanac-border);
+  border-radius: 4px;
+  font-size: 1rem;
+  background-color: var(--almanac-bg);
+  color: var(--almanac-text);
+}
+
+#eventForm textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+#eventForm button[type='submit'] {
+  background-color: var(--almanac-accent);
+  color: white;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background-color 0.3s ease;
+  width: 100%;
+}
+
+#eventForm button[type='submit']:hover {
+  background-color: var(--almanac-light-accent);
+}
+
+body.readonly {
+  & #viewModeSelect,
+  & #addEventBtn,
+  & #eventListContainer {
+    display: none;
+  }
+}
+
+@media (max-width: 779px) {
+  #app {
+    padding: 0;
+    background: unset;
+    border: unset;
+    box-shadow: unset;
+    max-width: unset;
+  }
+
+  .header {
+    /* flex-direction: column; */
+    align-items: stretch;
+  }
+
+  .header button,
+  .header select,
+  .header input[type='date'] {
+    margin-bottom: 5px;
+    padding: 8px 8px;
+  }
+
+  .header #currentDateDisplay {
+    margin: 10px 0;
+    font-size: 1.2rem;
+  }
+
+  .calendar-day-name,
+  .calendar-day {
+    min-height: 60px;
+    font-size: 0.9rem;
+  }
+
+  .gregorian-date {
+    font-size: 1.1em;
+  }
+
+  .lunar-date {
+    font-size: 0.75em;
+  }
+}

@@ -1,0 +1,12 @@
+node_modules
+.vscode
+*.swp
+*.swo
+*.bak
+*.un~
+build
+dist
+.gbin
+*AIAGENT_AUTO_BACKUP
+.commits
+.local.*

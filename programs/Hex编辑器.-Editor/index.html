@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Applied Hex Editor</title>
+    <link rel="stylesheet" href="./main.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="main-view">
+        <div id="hex-view-container">
+          <div id="scroller"><div id="content"></div></div>
+        </div>
+      </main>
+      <footer id="footer">
+        <div id="controls-bar">
+          <div id="search-controls">
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Search..."
+              disabled
+            /><select id="search-type">
+              <option value="text">Text</option>
+              <option value="hex">Hex</option>
+            </select>
+            <label
+              ><input type="checkbox" id="search-case-sensitive" /> Case
+              Sensitive</label
+            >
+            <button id="search-btn" disabled>Find All</button
+            ><button id="search-prev-btn" disabled><</button
+            ><button id="search-next-btn" disabled>></button>
+            <span id="search-results-info"></span>
+            <select id="text-encoding">
+              <option value="ascii">ASCII (Default)</option>
+              <option value="utf-8">UTF-8</option>
+              <option value="utf-16le">UTF-16LE</option>
+            </select>
+          </div>
+        </div>
+        <div id="footer-status">
+          <div id="status-left">Ready</div>
+          <div id="status-right">Offset: - | Value: -</div>
+        </div>
+      </footer>
+    </div>
+    <input
+      type="text"
+      id="editor-input"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+    />
+    <script src="./main.js"></script>
+  </body>
+</html>

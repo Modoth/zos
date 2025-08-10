@@ -1,0 +1,54 @@
+.cm-filePathHighlight {
+  background-color: rgba(255, 255, 0, 0.3); /* Light yellow highlight */
+  border-bottom: 1px dashed #ffa500; /* Optional: subtle underline */
+  cursor: pointer; /* To indicate it's clickable */
+}
+
+.ͼ1 .cm-panel.cm-search [name='close'] {
+  display: none;
+}
+
+.ͼ1.cm-focused {
+  outline: unset;
+}
+
+.txt-editor:not(.readonly) > .editor {
+  background: white;
+}
+
+.editor > *:not(:last-child) {
+  display: none !important;
+}
+
+.txt-editor.readonly > .editor {
+  background: var(--bg);
+}
+
+.window:fullscreen .cm-editor {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.checkout-item {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.checkout-item span:last-child {
+  color: red;
+}
+
+.txt-editor .log-editor {
+  background: white;
+  border-top: 1rem solid var(--bg);
+  max-height: 30vh;
+  overflow: auto;
+  position: sticky;
+  bottom: 0;
+}
+
+@media screen and (max-width: 780px) {
+  .window.txt-editor {
+    background: unset !important;
+  }
+}

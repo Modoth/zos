@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-i18n="title">AC 语言解释器</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app-container">
+      <div id="config-bar">
+        <label for="memory-size" data-i18n="memory-size"
+          >内存大小 (字节):</label
+        >
+        <input type="number" id="memory-size" value="65536" />
+        <label for="stack-size" data-i18n="stack-size">栈大小 (字节):</label>
+        <input type="number" id="stack-size" value="8192" />
+      </div>
+
+      <div id="ide-layout">
+        <div id="sidebar">
+          <div class="panel-header">
+            <h2 data-i18n="debugger-title">调试器</h2>
+          </div>
+          <div id="variable-view"></div>
+        </div>
+
+        <div class="resizer-v" id="sidebar-resizer"></div>
+
+        <div id="main-panel">
+          <div id="editor-panel">
+            <div class="editor-header">
+              <div class="tabs-container">
+                <button
+                  class="tab active"
+                  data-tab="source"
+                  data-i18n="source.ac"
+                ></button>
+                <button
+                  class="tab"
+                  data-tab="input"
+                  data-i18n="input.dat"
+                ></button>
+                <button class="tab" data-tab="expect" data-i18n="expect-data">
+                  期望输出
+                </button>
+              </div>
+              <div id="global-controls">
+                <button id="pause-resume-btn" disabled data-i18n="pause">
+                  暂停
+                </button>
+                <button id="stop-btn" disabled data-i18n="stop">停止</button>
+                <button id="step-over-btn" disabled data-i18n="step-over">
+                  步过
+                </button>
+                <button id="step-into-btn" disabled data-i18n="step-into">
+                  步入
+                </button>
+                <button id="step-out-btn" disabled data-i18n="step-out">
+                  步出
+                </button>
+              </div>
+            </div>
+            <div class="tab-content-wrapper">
+              <div class="tab-content active" data-tab-content="source">
+                <div class="editor-container">
+                  <div id="editor-gutter"></div>
+                  <div class="editor-main-area">
+                    <textarea
+                      id="source-editor"
+                      spellcheck="false"
+                      wrap="off"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      autocorrect="off"
+                    ></textarea>
+                    <pre
+                      id="highlighting-area"
+                      aria-hidden="true"
+                    ><code id="highlighting-content"></code></pre>
+                    <div id="autocomplete-popup"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="tab-content" data-tab-content="input">
+                <textarea id="data-editor" spellcheck="false"></textarea>
+              </div>
+              <div class="tab-content" data-tab-content="expect">
+                <textarea id="expect-editor" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="resizer-h" id="panel-resizer"></div>
+
+          <div id="bottom-panel">
+            <div class="tabs-container">
+              <button class="tab active" data-tab="output" data-i18n="output">
+                输出
+              </button>
+              <button class="tab" data-tab="memory" data-i18n="memory">
+                内存
+              </button>
+              <button class="tab" data-tab="stats" data-i18n="statistics-title">
+                Statistics
+              </button>
+            </div>
+            <div class="tab-content-wrapper">
+              <div class="tab-content active" data-tab-content="output">
+                <pre id="output-console"></pre>
+              </div>
+              <div class="tab-content" data-tab-content="memory">
+                <div id="memory-panel-wrapper">
+                  <div id="memory-panel-controls">
+                    <button id="add-view-btn" data-i18n="add-view">
+                      Add View
+                    </button>
+                  </div>
+                  <div id="memory-views-area">
+                    <div class="view-panel auto-view">
+                      <div class="view-header">
+                        <span data-i18n="auto-view-title">自动内存视图</span>
+                        <div class="view-controls">
+                          <button class="fold-view-btn">–</button>
+                        </div>
+                      </div>
+                      <div class="view-config">
+                        <label
+                          ><span data-i18n="view-config-delay"
+                            >Delay (ms):</span
+                          >
+                          <input type="number" id="auto-view-delay" value="0"
+                        /></label>
+                        <label
+                          ><input
+                            type="checkbox"
+                            id="auto-watch-read-cb"
+                            checked
+                          />
+                          <span data-i18n="view-config-watch-read"
+                            >Watch Read</span
+                          ></label
+                        >
+                        <label
+                          ><input
+                            type="checkbox"
+                            id="auto-watch-write-cb"
+                            checked
+                          />
+                          <span data-i18n="view-config-watch-write"
+                            >Watch Write</span
+                          ></label
+                        >
+                        <label class="format-selector-label"
+                          ><span data-i18n="view-config-format">Format:</span>
+                          <select id="auto-format-select">
+                            <option value="10" selected>Dec</option>
+                            <option value="16">Hex</option>
+                            <option value="2">Bin</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div
+                        class="view-content"
+                        id="auto-memory-view-content"
+                      ></div>
+                    </div>
+                    <div id="user-memory-views-container"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="tab-content" data-tab-content="stats">
+                <div id="statistics-panel"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="add-view-modal" class="modal" style="display: none">
+      <div class="modal-content">
+        <span class="close-button">×</span>
+        <h3 data-i18n="add-view-title">Add New Memory View</h3>
+        <form id="add-view-form">
+          <label>
+            <span data-i18n="add-view-start-addr">Start Address (Hex):</span>
+            <input type="text" name="startAddress" value="0" />
+          </label>
+          <label>
+            <span data-i18n="add-view-size">Size (Bytes):</span>
+            <input type="number" name="size" value="64" />
+          </label>
+          <label>
+            <span data-i18n="add-view-type">View Type:</span>
+            <select name="type">
+              <option value="grid" data-i18n="add-view-type-grid">Grid</option>
+              <option value="pie" data-i18n="add-view-type-pie">
+                Pie Chart
+              </option>
+              <option value="bar" data-i18n="add-view-type-bar">
+                Bar Chart
+              </option>
+              <option value="histogram" data-i18n="add-view-type-hist">
+                Histogram
+              </option>
+              <option value="list" data-i18n="add-view-type-list">List</option>
+              <option value="listplot" data-i18n="add-view-type-listplot">
+                List Plot
+              </option>
+              <option value="structure" data-i18n="add-view-type-struct">
+                Structure
+              </option>
+              <option value="heap" data-i18n="add-view-type-heap">Heap</option>
+              <option value="bitmap" data-i18n="add-view-type-bitmap">
+                Bitmap
+              </option>
+            </select>
+          </label>
+          <label style="display: none">
+            <span data-i18n="add-view-struct-type">Struct Type Name:</span>
+            <select name="structType"></select>
+          </label>
+          <label style="display: none">
+            <span data-i18n="add-view-width">Width (px):</span>
+            <input type="number" name="width" value="20" />
+          </label>
+          <label style="display: none">
+            <span data-i18n="add-view-height">Height (px):</span>
+            <input type="number" name="height" value="8" />
+          </label>
+          <button type="submit" data-i18n="add-view-submit">Add</button>
+        </form>
+      </div>
+    </div>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

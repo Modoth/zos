@@ -1,0 +1,40 @@
+<html lang="zh"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Image Viewer</title>
+    
+<link rel="stylesheet" href="./index.css"></head>
+<body class="theme-light">
+
+    <div id="app">
+        <div id="image-canvas-container">
+            <canvas id="image-canvas"></canvas>
+        </div>
+
+        <div id="side-panel" class="panel" style="display: none;">
+            <div id="image-info-section" class="panel-section">
+                 <h3 data-lang="imageInfo">Image Info</h3>
+                 <div data-bind-text="imageInfo"></div>
+            </div>
+
+            <div id="picked-color-section" class="panel-section">
+                <h3 data-lang="pickedColor">Picked Color</h3>
+                <div id="picked-color-display">
+                    <div id="color-swatch"></div>
+                    <div id="color-values" data-bind-text="pickedColorValues"></div>
+                </div>
+            </div>
+
+            <div id="palette-section" class="panel-section">
+                <h3 data-lang="colorPalette">Color Palette</h3>
+                <button class="control-button" data-lang="extractPalette" data-action="extractPalette">Extract</button>
+                <div id="palette-grid" style="margin-top: 8px;"></div>
+            </div>
+        </div>
+
+        <div id="message-center"></div>
+    </div>
+
+    
+
+<script src="./index.js"></script></body></html>

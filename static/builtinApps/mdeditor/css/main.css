@@ -1,0 +1,5 @@
+.md-editor .editor {
+    display: block;
+    padding: 10px;
+    outline: none !important;
+}

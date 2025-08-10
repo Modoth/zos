@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <script>
+      ;(async () => {
+        let dataTask = new Promise((resolve) => {
+          const controller = new AbortController()
+          const signal = controller.signal
+          window.addEventListener(
+            'message',
+            (event) => {
+              controller.abort()
+              resolve(event.data)
+            },
+            { signal },
+          )
+        })
+        let loadTask = new Promise((resolve) => {
+          window.onload = () => resolve(true)
+        })
+        const [doc, loaded] = await Promise.all([dataTask, loadTask])
+        document.open('text/html')
+        document.write(doc)
+        document.close()
+      })()
+    </script>
+  </head>
+  <body></body>
+</html>

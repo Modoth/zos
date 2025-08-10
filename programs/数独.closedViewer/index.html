@@ -1,0 +1,904 @@
+<script>
+  class ResizeWatcher {
+    constructor(target = window) {
+      /**@type Window & typeof globalThis*/
+      this.target_ = target
+      this.target_.onresize = (ev) => this.onResize_(ev)
+      this.resizeThreshold_ = 10
+      this.callbacks_ = []
+      this.isWatching_ = false
+      this.checkThreshold_ = 200
+    }
+    register(callback) {
+      callback && this.callbacks_.push(callback)
+      if (!this.isWatching_) {
+        this.isWatching_ = true
+        this.lastCheckTime_ = 0
+        this.lastW_ = this.target_.innerWidth
+        this.lastH_ = this.target_.innerHeight
+      }
+    }
+
+    unregister(callback) {
+      if (!callback) {
+        return
+      }
+      const idx = this.callbacks_.findIndex((c) => c === callback)
+      if (idx < 0) {
+        return
+      }
+      this.callbacks_.splice(idx, 1)
+      if (this.callbacks_.length === 0) {
+        this.isWatching_ = false
+      }
+    }
+
+    onResize_(/**@type UIEvent*/ ev) {
+      if (!this.isWatching_) {
+        return
+      }
+      const now = Date.now()
+      if (now - this.lastCheckTime_ < this.checkThreshold_) {
+        return
+      }
+      this.lastCheckTime_ = now
+      let w = this.target_.innerWidth
+      let h = this.target_.innerHeight
+
+      if (
+        Math.abs(this.lastW_ - w) < this.resizeThreshold_ &&
+        Math.abs(this.lastH_ - h) < this.resizeThreshold_
+      ) {
+        return
+      }
+      this.lastW_ = w
+      this.lastH_ = h
+      for (const callback of this.callbacks_) {
+        callback(w, h)
+      }
+    }
+  }
+
+  let ClozeCellClass = {
+    Blank: 'blank',
+    PreInsert: 'pre-insert',
+    UserInsert: 'user-insert',
+  }
+
+  class Cloze {
+    constructor(
+      /**@type { [CellData][] } */ matric,
+      width,
+      height,
+      /**@type number */ remain,
+      checkValue,
+      getOptions,
+      group = 0,
+    ) {
+      /**@private */
+      this.width_ = width
+      /**@private */
+      this.height_ = height
+      this.group_ = group
+      /**@private */
+      this.matric_ = matric
+      this.remain_ = remain
+      this.checkValue_ = checkValue
+      this.getOptions_ = getOptions
+    }
+
+    get(x, y) {
+      if (!this.checkRange_(x, y)) {
+        return undefined
+      }
+      return this.matric_[y][x]
+    }
+
+    getOptions(x, y) {
+      if (!this.checkRange_(x, y)) {
+        return []
+      }
+      return this.getOptions_(x, y, this)
+    }
+
+    set(x, y, value) {
+      if (!this.checkRange_(x, y)) {
+        return false
+      }
+      if (this.matric_[y][x].class !== ClozeCellClass.UserInsert) {
+        return false
+      }
+      if (!this.checkValue_(x, y, value, this)) {
+        return false
+      }
+      if (this.matric_[y][x].content !== undefined) {
+        this.remain_++
+      }
+      this.matric_[y][x].content = value || undefined
+      if (this.matric_[y][x].content !== undefined) {
+        this.remain_--
+      }
+      return true
+    }
+
+    get group() {
+      return this.group_
+    }
+
+    get remain() {
+      return this.remain_
+    }
+
+    get width() {
+      return this.width_
+    }
+
+    get height() {
+      return this.height_
+    }
+
+    /**@private */
+    checkRange_(x, y) {
+      return x >= 0 && x < this.width_ && y >= 0 && y < this.height_
+    }
+  }
+
+  class WordsClozeGenerator {
+    constructor(/**@type string[] */ dataSource) {
+      /**@private */
+      this.dataSource_ = dataSource
+      this.analysis_(dataSource)
+    }
+
+    /**@private */
+    analysis_(dataSource) {
+      this.chars_ = [
+        ...new Set(
+          Array.from(this.dataSource_.join(''), (c) => c.toLocaleLowerCase()),
+        ),
+      ].sort()
+    }
+
+    generate(reqWidth, reqHeight) {
+      const width = reqWidth
+      const height = reqHeight
+      let remain = 0
+      const matric = Array.from({ length: height }, (_, j) =>
+        Array.from({ length: width }, (_, i) => {
+          const cell =
+            Math.random() > 0.5
+              ? Math.random() > 0.7
+                ? {
+                    class: ClozeCellClass.PreInsert,
+                    content: this.chars_[(i + j * width) % this.chars_.length],
+                  }
+                : { class: ClozeCellClass.UserInsert }
+              : null
+          if (
+            cell &&
+            cell.class === ClozeCellClass.UserInsert &&
+            cell.content === undefined
+          ) {
+            remain++
+          }
+          return cell
+        }),
+      )
+      return new Cloze(
+        matric,
+        width,
+        height,
+        remain,
+        this.check_.bind(this),
+        this.getOptions_.bind(this),
+      )
+    }
+
+    check_(x, y, value, cloze) {
+      return true
+    }
+
+    getOptions_(x, y, cloze) {
+      return this.chars_
+    }
+  }
+
+  const sleep = (timeout) =>
+    new Promise((resolve) => setTimeout(resolve, timeout))
+
+  class DistinctClozeGenerator {
+    constructor(
+      /**@type string[] */ dataSource,
+      { perGen = 10, genTimes = 1000, rCloze = 0.6 } = {},
+    ) {
+      /**@private */
+      this.dataSource_ = dataSource
+      this.perGen_ = perGen
+      this.genTimes_ = genTimes
+      this.rCloze_ = rCloze
+      this.analysis_(dataSource)
+    }
+
+    /**@private */
+    async analysis_(dataSource) {
+      this.rank_ = 0
+      this.count_ = 0
+      const maxRank = 8
+      for (let r = 0; r < maxRank; r++) {
+        let count = r * r
+        if (count > this.dataSource_.length) {
+          break
+        }
+        this.rank_ = r
+        this.count_ = count
+      }
+      this.dataSource_ = this.dataSource_.slice(0, this.count_)
+      const length = this.count_
+      const cellCount = length * length
+      if (length < 9) {
+        this.notRandomArranges_ = this.generateArranges_(
+          Array.from({ length: cellCount }, () => -1),
+          this.rank_,
+          this.count_,
+          this.genTimes_ * this.perGen_,
+        )
+      } else {
+        this.notRandomArranges_ = []
+        for (let i = 0; i < this.genTimes_; i++) {
+          const initRange = Array.from({ length: cellCount }, () =>
+            Math.floor(Math.random() * length),
+          )
+          this.notRandomArranges_.push(
+            ...this.generateArranges_(
+              initRange,
+              this.rank_,
+              this.count_,
+              this.perGen_,
+            ),
+          )
+          if (this.notRandomArranges_.length > 0) {
+            await sleep(0)
+          }
+        }
+      }
+    }
+
+    cloneArrange_(/**@type [[]] */ origin, length) {
+      return Array.from({ length }, (_, j) =>
+        Array.from({ length }, (_, i) => origin[i + j * length]),
+      )
+    }
+
+    generateArranges_(initRange, rank, length, generateCount) {
+      const arranges = []
+      const rowsBitmaps = Array.from({ length }, () => new Set())
+      const columnsBitmaps = Array.from({ length }, () => new Set())
+      const tilesBitmaps = Array.from({ length }, () => new Set())
+      const getBitmaps = (idx) => {
+        const i = idx % length
+        const j = (idx - i) / length
+        const rowbitmap = rowsBitmaps[j]
+        const columnbitmap = columnsBitmaps[i]
+        const tilebitmap =
+          tilesBitmaps[Math.floor(i / rank) + Math.floor(j / rank) * rank]
+        return [rowbitmap, columnbitmap, tilebitmap]
+      }
+      const cellCount = length * length
+      const arrange = initRange
+      let idx
+      for (idx = 0; idx < cellCount && idx >= 0; idx++) {
+        for (let r = idx + 1; r < cellCount; r++) {
+          const v = arrange[r]
+          if (v === -1) {
+            break
+          }
+          getBitmaps(r).forEach((b) => b.delete(v))
+          arrange[r] = -1
+        }
+        const bitmaps = getBitmaps(idx)
+        bitmaps.forEach((b) => b.delete(arrange[idx]))
+        let insertSuccess = false
+        for (let v = arrange[idx] + 1; v < length; v++) {
+          if (bitmaps.some((b) => b.has(v))) {
+            continue
+          }
+          arrange[idx] = v
+          insertSuccess = true
+          if (idx === cellCount - 1) {
+            generateCount--
+            arranges.push([...arrange])
+            if (generateCount <= 0) {
+              return arranges
+            }
+          } else {
+            bitmaps.forEach((b) => b.add(v))
+          }
+          break
+        }
+        if (!insertSuccess || idx === cellCount - 1) {
+          idx -= 2
+        }
+      }
+      return arranges
+    }
+
+    generate() {
+      const source = this.dataSource_
+      const length = this.count_
+      let remain = 0
+      const rand =
+        this.notRandomArranges_[
+          Math.floor(Math.random() * this.notRandomArranges_.length)
+        ]
+      const matric = Array.from({ length }, (_, j) =>
+        Array.from({ length }, (_, i) => {
+          const cell =
+            Math.random() >= this.rCloze_
+              ? {
+                  class: ClozeCellClass.PreInsert,
+                  content: source[rand[i + j * length]],
+                }
+              : { class: ClozeCellClass.UserInsert }
+
+          if (
+            cell &&
+            cell.class === ClozeCellClass.UserInsert &&
+            cell.content === undefined
+          ) {
+            remain++
+          }
+          cell.group =
+            Math.floor(i / this.rank_) + Math.floor(j / this.rank_) * this.rank_
+          return cell
+        }),
+      )
+      return new Cloze(
+        matric,
+        length,
+        length,
+        remain,
+        this.check_.bind(this),
+        this.getOptions_.bind(this),
+        this.rank_,
+      )
+    }
+
+    loopNeighber_(x, y, cloze, interrupt) {
+      for (let j = 0; j < cloze.height; j++) {
+        if (j === y) {
+          continue
+        }
+        if (interrupt(x, j)) {
+          return false
+        }
+      }
+      for (let i = 0; i < cloze.width; i++) {
+        if (i === x) {
+          continue
+        }
+        if (interrupt(i, y)) {
+          return false
+        }
+      }
+      const rank = Math.sqrt(cloze.width)
+      const startX = Math.floor(x / rank) * rank
+      const startY = Math.floor(y / rank) * rank
+      for (let j = 0; j < rank; j++) {
+        for (let i = 0; i < rank; i++) {
+          if (startX + i == x && startY + j === y) {
+            continue
+          }
+          if (interrupt(startX + i, startY + j)) {
+            return false
+          }
+        }
+      }
+      return true
+    }
+
+    check_(x, y, value, cloze) {
+      if (value === undefined) {
+        return true
+      }
+      return this.loopNeighber_(
+        x,
+        y,
+        cloze,
+        (m, n) => cloze.get(m, n).content === value,
+      )
+    }
+
+    getOptions_(x, y, cloze) {
+      const options = new Set(Array.from(this.dataSource_))
+      this.loopNeighber_(
+        x,
+        y,
+        cloze,
+        (m, n) => options.delete(cloze.get(m, n).content) && false,
+      )
+      return [undefined, ...options]
+    }
+  }
+
+  class App {
+    view() {
+      const components = ['board', 'select-board', 'select-board-panel']
+      return [
+        components,
+        ...(() => {
+          const root = document.createElement('div')
+          // const shadow = root.attachShadow({mode:"closed"})
+          root.innerHTML =
+            '<div id="board"></div>\n<div id="select-board-panel" class="hidden">\n  <div id="select-board"></div>\n</div>\n'
+          return root.children.length === 1
+            ? root.children[0]
+            : Array.from(root.children)
+        })(),
+        (() => {
+          const style = document.createElement('style')
+          style.innerHTML =
+            ':host {\n}\n\n#app {\n  background-color: lightblue;\n}\n\n#board {\n  top: 50%;\n  left: 50%;\n  position: absolute;\n  transform: translate(-50%, -50%);\n}\n\n#board {\n  display: flex;\n  flex-direction: column;\n  padding: 5px;\n  box-sizing: border-box;\n  border-radius: 5px;\n  background-color: white;\n  box-shadow: 1px 1px 2px;\n}\n\n#select-board-panel {\n  width: 100%;\n  height: 100%;\n  background: #0004;\n  z-index: 2;\n  position: fixed;\n}\n\n#select-board {\n  background-color: #fff8;\n  backdrop-filter: blur(5px);\n  padding: 10px;\n  border-radius: 10px;\n  position: fixed;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  z-index: 1;\n  display: flex;\n  flex-wrap: wrap;\n  box-shadow: 1px 1px 3px;\n}\n\n.row {\n  flex: 1;\n  display: flex;\n  overflow: hidden;\n}\n\n.cell {\n  padding: 2px;\n  box-sizing: border-box;\n}\n\n#select-board > .cell {\n  margin: auto;\n}\n\n.cell-border {\n  overflow: hidden;\n  text-align: center;\n  align-self: center;\n  user-select: none;\n  border-radius: 8px;\n  width: 100%;\n  height: 100%;\n  border: 1px solid transparent;\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  justify-content: space-around;\n}\n\n.cell.pre-insert > .cell-border,\n.cell.pre-insert-mutable > .cell-border,\n.cell.user-insert > .cell-border {\n  border-color: #ddd;\n}\n.cell.cell-group-0 {\n  background-color: #fff;\n}\n.cell.cell-group-0 > .cell-border {\n  border-color: #ddd;\n}\n\n.cell.cell-group-1 {\n  background-color: #ddd;\n}\n.cell.cell-group-1 > .cell-border {\n  border-color: #bbb;\n}\n\n.cell.cell-group-2 {\n  background-color: #eee;\n}\n.cell.cell-group-2 > .cell-border {\n  border-color: #ccc;\n}\n\n.cell.pre-insert > .cell-border {\n  background-color: #ccca;\n}\n\n.cell.pre-insert-mutable > .cell-border,\n.cell.user-insert > .cell-border {\n  background-color: #fffa;\n}\n\n.cell.selected > .cell-border {\n  border-color: lightskyblue !important;\n}\n\n.cell-content {\n  user-select: none;\n  color: #333;\n}\n\n.hidden {\n  display: none !important;\n}\n'
+          return style
+        })(),
+      ]
+    }
+
+    validateData(data) {
+      data = data || {
+        type: 'distinct',
+        source: '123456789',
+        options: {
+          rCloze: 0.6,
+        },
+      }
+
+      if (typeof data === 'string') {
+        return {
+          type: 'words',
+          source: data
+            .split('\n')
+            .map((i) => i.trim())
+            .filter((i) => i),
+        }
+      }
+      data.type = data.type || 'words'
+      return data
+    }
+
+    async start() {
+      new ResizeWatcher(window).register(() => {
+        this.startCloze_(true)
+      })
+      this.fontSizes_ = Array.from({ length: 20 }, (_, i) => 8 + i * 2)
+      this.cellSizes_ = Array.from({ length: 12 }, (_, i) => 78 - i * 6)
+      this.recommendSize = 50
+      this.margin_ = 10
+      this.menu_ = [
+        // {
+        //   name: '↺',
+        //   onclick: () => {},
+        // },
+        {
+          name: '↺',
+          onclick: () => this.startCloze_(),
+        },
+      ]
+      const generatorClasses = {
+        words: WordsClozeGenerator,
+        distinct: DistinctClozeGenerator,
+      }
+      let { type, source, options } = this.data
+      if (generatorClasses[type]) {
+        this.generator_ = new generatorClasses[type](source, options)
+        while (this.generator_) {
+          await this.startCloze_()
+        }
+      }
+    }
+
+    fitWidth_() {
+      let width, height, cellSize
+      for (cellSize of this.cellSizes_) {
+        width = Math.floor((window.innerWidth - this.margin_) / cellSize)
+        height = Math.floor((window.innerHeight - this.margin_) / cellSize)
+        if (width * height > this.recommendSize) {
+          break
+        }
+      }
+      return [width, height, cellSize]
+    }
+
+    fitSize_(width, height) {
+      let cellSize
+      for (cellSize of this.cellSizes_) {
+        const remainX = Math.floor(
+          window.innerWidth - this.margin_ - cellSize * width,
+        )
+        const remainY = Math.floor(
+          window.innerHeight - this.margin_ - cellSize * height,
+        )
+        if (remainX > 0 && remainY > 0) {
+          break
+        }
+      }
+      return cellSize
+    }
+
+    /**@private */
+    async startCloze_(resizeOnly = false) {
+      if (resizeOnly) {
+        if (this.cloze_) {
+          this.calculateSizeAndUpdate()
+        }
+        return
+      }
+      if (this.currentClozeTask_) {
+        this.currentClozeTask_()
+      }
+      let [width, height, cellSize] = this.fitWidth_()
+      return new Promise(async (resolve) => {
+        this.currentClozeTask_ = resolve
+        this.cloze_ = this.generator_.generate(width, height)
+        this.calculateSizeAndUpdate()
+      })
+    }
+
+    calculateSizeAndUpdate() {
+      const cellSize = this.fitSize_(this.cloze_.width, this.cloze_.height)
+      this.components.selectBoardPanel.classList.add('hidden')
+      this.components.root.onclick = () => {
+        this.components.selectBoardPanel.classList.add('hidden')
+        this.checkFinish_(this.cloze_)
+      }
+      this.updateBoardCells_(this.cloze_, cellSize)
+    }
+
+    checkFinish_(cloze) {
+      const remain = cloze.remain
+      if (remain <= 0) {
+        this.startCloze_()
+      }
+    }
+
+    /**@private */
+    selectCell(/**@type Cloze */ cloze, i, j, cell, cellContent) {
+      const options = cloze.getOptions(i, j)
+      if (this.currentCell_) {
+        this.currentCell_.classList.remove('selected')
+      }
+      this.currentCell_ = cell
+      this.currentCell_.classList.add('selected')
+      this.updateSelectBoardCells_(options, (opt) => {
+        if (cloze.set(i, j, opt)) {
+          cellContent.innerText = opt === undefined ? '' : opt
+          this.checkFinish_(cloze)
+          return true
+        }
+      })
+    }
+
+    updateSelectBoardCells_(options, select) {
+      this.components.selectBoard.innerHTML = ''
+      for (const o of options) {
+        const [cell, cellContent] = this.createCell_()
+        cell.classList.add('user-insert')
+        cellContent.innerText = o === undefined ? '' : o
+        cell.onclick = (ev) => {
+          ev.stopPropagation()
+          this.components.selectBoardPanel.classList.add('hidden')
+          select(o)
+        }
+        this.components.selectBoard.appendChild(cell)
+      }
+      for (const item of this.menu_) {
+        const [cell, cellContent] = this.createCell_()
+        cell.classList.add('pre-insert')
+        cellContent.innerText = item.name
+        cell.onclick = (ev) => {
+          ev.stopPropagation()
+          this.components.selectBoardPanel.classList.add('hidden')
+          item.onclick()
+        }
+        this.components.selectBoard.appendChild(cell)
+      }
+
+      this.components.selectBoardPanel.classList.remove('hidden')
+    }
+
+    createCell_() {
+      const cell = document.createElement('div')
+      cell.classList.add('cell')
+      const cellBorder = document.createElement('div')
+      cellBorder.classList.add('cell-border')
+      cell.appendChild(cellBorder)
+      const cellContent = document.createElement('div')
+      cellContent.classList.add('cell-content')
+      cellBorder.appendChild(cellContent)
+      return [cell, cellContent]
+    }
+
+    /**@private */
+    updateBoardCells_(/**@type Cloze */ cloze, cellSize) {
+      this.components.board.innerHTML = ''
+      const cellStyle = document.createElement('style')
+      const fontSize = this.fontSizes_.find((f) => f > cellSize / 2)
+      cellStyle.innerHTML = `
+    .cell{
+      width: ${cellSize}px;
+      height: ${cellSize}px;
+      font-size: ${fontSize}px;
+    }
+    `
+      const styleGroupCount = cloze.group % 2 ? 2 : 3
+      this.components.board.appendChild(cellStyle)
+      for (let j = 0; j < cloze.height; j++) {
+        const row = document.createElement('div')
+        row.classList.add('row')
+        for (let i = 0; i < cloze.width; i++) {
+          const [cell, cellContent] = this.createCell_()
+          const cellData = cloze.get(i, j)
+          if (!cellData) {
+            cell.classList.add(ClozeCellClass.Blank)
+          } else {
+            cell.classList.add(cellData.class)
+            cellContent.innerText = cellData.content || ''
+            if (cellData.class === ClozeCellClass.UserInsert) {
+              cell.onclick = (ev) => {
+                ev.stopPropagation()
+                this.selectCell(cloze, i, j, cell, cellContent)
+              }
+            }
+            if (cellData.group !== undefined) {
+              cell.classList.add(
+                `cell-group-${cellData.group % styleGroupCount}`,
+              )
+            }
+          }
+          row.appendChild(cell)
+        }
+        this.components.board.appendChild(row)
+      }
+    }
+  }
+</script>
+<html>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, maximum-scale=1.0,user-scalable=no, initial-scale=1"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="transparent" />
+  <script>
+    class AppBase {
+      async init(/**@type HTMLElement */ root, data) {
+        this.storage = this.initStorage_()
+        this.root = root
+        this.data = await this.validateData(data)
+        await this.initComponents(this.root)
+        this.components = { root }
+        const componentNames = []
+        const append = (item) => {
+          if (item instanceof Array) {
+            for (const element of item) {
+              append(element)
+            }
+          } else if (item instanceof HTMLElement) {
+            this.root.appendChild(item)
+          } else if (typeof item === 'string') {
+            componentNames.push(item)
+          } else {
+            console.log(item)
+          }
+        }
+        let view = this.view(this.root)
+        append(view)
+        componentNames.forEach(
+          (item) =>
+            (this.components[this.getElementName(item)] =
+              document.getElementById(item)),
+        )
+        await this.start(this.data)
+      }
+
+      initStorage_() {
+        if (window.$localStorage) {
+          return window.$localStorage
+        }
+        try {
+          const s = window.localStorage
+          return s
+        } catch {
+          return {
+            getItem: () => '',
+            setItem: () => true,
+          }
+        }
+      }
+
+      getElementName(id) {
+        return id.replace(/-(.)/g, (_, g) => g.toUpperCase())
+      }
+
+      async validateData(data) {
+        return data
+      }
+
+      async initComponents() {}
+
+      view() {}
+
+      async start() {
+        console.log('start')
+      }
+
+      async pause() {
+        console.log('pause')
+      }
+
+      async resume() {
+        console.log('pause')
+      }
+
+      async stop() {
+        console.log('stop')
+      }
+    }
+
+    window.onload = async () => {
+      let app = new AppBase()
+      if (App) {
+        let base = app
+        app = new App()
+        let current = app
+        while (current.__proto__ && current.__proto__ != Object.prototype) {
+          current = current.__proto__
+        }
+        current.__proto__ = base
+      }
+      window.app = app
+      let appData = window.appData
+      if (!appData && window.$file) {
+        const path = await window.$file.path()
+        if (path.endsWith('.json') || path.endsWith('.js')) {
+          appData = await window.$file.json()
+        } else {
+          appData = await window.$file.text()
+        }
+      }
+      await app.init(window.document.getElementById('app'), appData)
+    }
+  </script>
+  <style>
+    .toast-panel,
+    .modal-panel,
+    .popup-panel {
+      position: fixed;
+      display: flex;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 999;
+      padding: 10px;
+    }
+
+    .toast-panel {
+      flex-direction: column-reverse;
+      pointer-events: none;
+    }
+
+    .popup-panel {
+      padding: 0;
+      background: #00000080;
+    }
+
+    .popup-panel > * {
+      flex: 1;
+    }
+
+    .modal-panel {
+      background-color: #00000080;
+    }
+
+    .toast-panel > div {
+      background-color: #00000080;
+      margin: 20px auto;
+      padding: 2px 5px;
+      border-radius: 0.25em;
+    }
+
+    .toast-panel > div > span {
+      font-size: 1.25em;
+      color: white;
+    }
+
+    .modal-panel > div {
+      background-color: white;
+      border-radius: 8px;
+      width: 80%;
+      margin: auto;
+      padding: 10px 20px;
+      border: #c0c0c0 solid 1px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-panel > div > h1 {
+      font-size: 1.25em;
+      margin-block-start: 0.33em;
+    }
+
+    .modal-panel > div > input[type='input'] {
+      background: #fff;
+      /* flex: 1; */
+      height: 3em;
+      font-size: 1em;
+      /* padding: 5px; */
+      margin: 5px 10px;
+      border: #c0c0c0 solid 1px;
+      border-radius: 8px;
+      outline: 0 !important;
+      color: -internal-light-dark-color(black, white);
+      background-color: -internal-light-dark-color(white, black);
+    }
+
+    .btn-groups {
+      display: flex;
+      margin: 0 auto;
+      flex-direction: row-reverse;
+    }
+
+    .btn-groups > input[type='button'] {
+      font-size: 1.05em;
+      border-radius: 8px;
+      margin: 8px;
+      padding: 2px 8px;
+      flex: 1;
+    }
+
+    .close {
+      --box-size: 36px;
+      --size: 32px;
+      --half-size: 20px;
+      position: absolute;
+      width: var(--box-size);
+      height: var(--box-size);
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      padding: 2px;
+      background: #00000080;
+      border-radius: var(--size);
+    }
+
+    .close:before,
+    .close:after {
+      position: absolute;
+      left: var(--half-size);
+      content: ' ';
+      height: var(--size);
+      width: 2px;
+      top: 4px;
+      background: white;
+    }
+    .close:before {
+      transform: rotate(45deg);
+    }
+    .close:after {
+      transform: rotate(-45deg);
+    }
+  </style>
+  <style>
+    html,
+    body,
+    #app {
+      height: 100%;
+      margin: 0;
+    }
+  </style>
+  <style rel="stylesheet" id="styleFont"></style>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+.md-viewer {
+  /* margin: 0 8px; */
+  display: flex;
+}
+
+.md-viewer .viewer {
+  border: none;
+  width: 100%;
+  flex: 1;
+  min-height: 100%;
+}

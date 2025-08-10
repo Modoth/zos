@@ -1,0 +1,53 @@
+import ContentLoader from './mdviewer/ContentLoader.js'
+import plugins from './mdviewer/plugins.js'
+
+class MdViewer {
+  constructor(info) {
+    Object.assign(this, info)
+    this.name = 'Markdown阅读器(测试)'
+    this.openTypes = ['md', 'markdown']
+    this.opriority = -1
+    this.id = 'mdviewer'
+    this.packerPlugins = plugins.map((Plugin) => new Plugin(info))
+  }
+
+  async open({ item, embeded }) {
+    const view = document.createElement('div')
+    view.classList.add('md-viewer')
+    view.title = `${item.name}`
+
+    const viewer = document.createElement('iframe')
+    viewer.classList.add('viewer')
+    viewer.src = '/static/builtinApps/mdviewer/entry.html'
+    view.appendChild(viewer)
+    viewer.onload = async () => {
+      const contentPacker = new ContentLoader({ plugins: this.packerPlugins })
+      viewer.contentWindow.postMessage({
+        content: await contentPacker.load(item),
+        docRoot: item.root,
+        docPath: item.relativePath,
+        docFolder: item.relativeFolder,
+        title: item.name,
+      })
+      // return
+      const resizeIframe = () => {
+        const padding = 0
+        try {
+          viewer.style.height =
+            viewer.contentWindow.document.body.scrollHeight + padding + 'px'
+        } catch (e) {}
+      }
+      resizeIframe()
+      const observer = new viewer.contentWindow.MutationObserver(resizeIframe)
+      observer.observe(viewer.contentWindow.document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+      })
+    }
+    return view
+  }
+}
+
+export default MdViewer

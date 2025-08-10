@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Chinese Chess FEN Viewer</title>
+    <link rel="stylesheet" href="./main.css" />
+  </head>
+  <body>
+    <div class="app-container">
+      <div class="spacer"></div>
+      <div class="board-container" id="board-container">
+        <canvas id="board-canvas"></canvas><canvas id="fog-canvas"></canvas>
+        <div id="pieces-container"></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="controls-panel">
+        <div class="info-panel">
+          <div id="black-timer" class="timer">--:--</div>
+          <div id="status-bar" class="status-bar">加载中...</div>
+          <div id="red-timer" class="timer">--:--</div>
+        </div>
+        <div id="replay-controls" class="button-group-stack">
+          <div class="inner-group">
+            <button id="btn-prev">上一步</button
+            ><button id="btn-auto-replay">自动打谱</button
+            ><button id="btn-next">下一步</button>
+          </div>
+          <div class="inner-group">
+            <button id="btn-enter-play-mode">对弈</button>
+          </div>
+        </div>
+        <div
+          id="play-mode-options"
+          class="button-group-stack"
+          style="display: none"
+        >
+          <div class="inner-group">
+            <button id="btn-red-vs-ai">黑方AI</button
+            ><button id="btn-ai-vs-black">红方AI</button>
+          </div>
+          <div class="inner-group">
+            <button id="btn-ai-vs-ai">双AI</button
+            ><button id="btn-vs-player">双人</button>
+          </div>
+          <div class="inner-group">
+            <button id="btn-cancel-play-mode">返回</button>
+          </div>
+        </div>
+        <div
+          id="play-mode-controls"
+          class="button-group-stack"
+          style="display: none"
+        >
+          <div class="inner-group">
+            <button id="btn-change-players">选择模式</button
+            ><button id="btn-pause-resume" style="display: none">暂停</button>
+          </div>
+          <div class="inner-group">
+            <button id="btn-keep-exit">暂存并退出</button
+            ><button id="btn-discard-exit">直接退出</button>
+          </div>
+        </div>
+        <div
+          id="player-change-options"
+          class="button-group-stack"
+          style="display: none"
+        >
+          <div class="inner-group">
+            <button data-mode="red-vs-ai">黑方AI</button
+            ><button data-mode="ai-vs-black">红方AI</button>
+          </div>
+          <div class="inner-group">
+            <button data-mode="ai-vs-ai">双AI</button
+            ><button data-mode="player">双人</button>
+          </div>
+          <div class="inner-group">
+            <button id="btn-cancel-change">返回</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./main.js"></script>
+  </body>
+</html>

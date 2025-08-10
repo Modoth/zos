@@ -1,0 +1,488 @@
+:root {
+  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol';
+  --bg-color: #ffffff;
+  --fg-color: #333333;
+  --panel-bg: #f7f9fc;
+  --panel-border: #e1e4e8;
+  --header-bg: #f1f3f6;
+  --selected-bg: #007acc;
+  --selected-fg: #ffffff;
+  --button-bg: #007acc;
+  --button-fg: #ffffff;
+  --input-border: #d1d5da;
+
+  /* Header Colors */
+  --header-directory-bg: #888;
+  --header-file-bg: #888;
+  --header-class-bg: #4a90e2;
+  --header-function-bg: #ef3d3d;
+  --header-variable-bg: #2fca2f;
+  --header-text-color: #ffffff;
+
+  /* Content Colors */
+  --content-directory-bg: transparent;
+  --content-file-bg: transparent;
+  --content-class-bg: #f7fbff;
+  --content-function-bg: #fff6f6;
+  --content-variable-bg: #fdfffd;
+  --content-text-color: #ffffff;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-family);
+  background-color: #dcdcdc;
+  color: var(--fg-color);
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  font-size: 12px;
+}
+
+#app-container {
+  display: flex;
+  height: 100%;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--panel-bg);
+  border-right: 1px solid var(--panel-border);
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.panel:last-child {
+  border-right: none;
+}
+
+#nav-panel {
+  flex: 0 0 250px;
+}
+#visual-panel {
+  flex: 1 1 auto;
+}
+#properties-panel {
+  flex: 0 0 300px;
+}
+
+.panel-content {
+  padding: 0;
+  overflow: hidden;
+  flex-grow: 1;
+  position: relative;
+}
+.panel-content-inner {
+  padding: 8px;
+  /* padding-left: 0; */
+  overflow: auto;
+  flex-grow: 1;
+  box-sizing: border-box;
+}
+
+#nav-toolbar {
+  padding: 4px;
+  border-bottom: 1px solid var(--panel-border);
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+#nav-toolbar button {
+  border: 1px solid transparent;
+  background-color: transparent;
+  padding: 4px;
+  border-radius: 3px;
+}
+#nav-toolbar button:hover {
+  background-color: #e0e0e0;
+}
+
+#nav-tree ul {
+  list-style: none;
+  padding-left: 1em;
+  margin: 0;
+}
+#nav-tree > ul {
+  padding-left: 0;
+}
+#nav-tree li {
+  padding: 1px 0;
+}
+.nav-item {
+  padding: 2px 4px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.nav-item.selected {
+  background-color: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: bold;
+}
+
+/* Context Menu */
+#context-menu {
+  position: fixed;
+  z-index: 10000;
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 4px 0;
+  min-width: 150px;
+}
+#context-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 12px;
+}
+#context-menu button:hover {
+  background-color: var(--selected-bg);
+  color: var(--selected-fg);
+}
+#context-menu hr {
+  border: none;
+  border-top: 1px solid var(--panel-border);
+  margin: 4px 0;
+}
+
+/* Nav Tree Drag/Edit */
+.nav-item.dragging {
+  opacity: 0.5;
+}
+.nav-item.nav-drag-over {
+  background-color: #d6efff; /* A light blue to indicate valid drop target */
+}
+.nav-item-name[contenteditable='true'] {
+  background-color: #fff;
+  color: #000;
+  outline: 1px solid var(--selected-bg);
+  padding: 0 2px;
+}
+
+/* Visual Panel Canvas */
+#visual-content {
+  user-select: none;
+  background-color: white;
+  overflow: hidden;
+  cursor: default !important;
+}
+
+#canvas-transform-layer {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-origin: 0 0;
+}
+
+#selection-box {
+  position: absolute;
+  border: 1px dashed var(--button-bg);
+  background-color: rgba(0, 122, 204, 0.2);
+  z-index: 1000;
+  pointer-events: none; /* Important */
+}
+
+#reset-zoom-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--panel-border);
+  background-color: var(--panel-bg);
+  border-radius: 4px;
+  font-size: 16px;
+  color: #555;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+#reset-zoom-btn:hover {
+  background-color: var(--header-bg);
+}
+#reset-zoom-btn:active {
+  background-color: #ddd;
+}
+
+.visual-box {
+  position: absolute;
+  background-color: #ffffff;
+  /* border: 1px solid #0002; */
+  border-radius: 2px;
+  /* box-shadow: 0 2px 6px rgba(27, 31, 35, 0.06); */
+  width: auto;
+  height: auto;
+  overflow: hidden;
+}
+
+.visual-box.selected > .visual-box-content {
+  border-color: var(--box-bg);
+  border-style: solid;
+  border-top: none;
+  /* box-shadow: 1px 1px 5px; */
+}
+
+.visual-box.dragging {
+  opacity: 0.5;
+  z-index: 1000;
+  pointer-events: none;
+}
+.visual-box.drag-over-valid {
+  border-color: var(--button-bg);
+  border-style: dashed;
+}
+
+.visual-box-header {
+  padding: 0px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 12px;
+  min-width: 150px;
+  margin: 0;
+  /* z-index: 2; */
+  color: var(--header-text-color);
+  background: var(--box-bg);
+}
+
+.visual-box-header:hover .actions {
+  opacity: 1;
+}
+.visual-box-name {
+  flex-grow: 1;
+}
+
+.visual-box-content {
+  padding: 5px;
+  min-height: 10px;
+  position: relative;
+  height: auto;
+  width: auto;
+  background-color: #fff;
+  /* cursor: default; */
+  box-sizing: border-box;
+  border: 1px solid #0002;
+  border-top: none;
+}
+
+#canvas-transform-layer > .visual-box > .visual-box-content {
+  border: none;
+}
+.visual-box-content.collapsed {
+  display: none;
+}
+.visual-box-content h4 {
+  margin: 5px 0 3px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #586069;
+  text-transform: uppercase;
+  border-bottom: 1px solid #e1e4e8;
+  padding-bottom: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 3px;
+  opacity: 0.8;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.action-btn {
+  border: none;
+  background: transparent !important;
+  color: white;
+  padding: 0;
+  font-size: 1rem;
+  border-radius: 3px;
+  line-height: 1;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* transition: background-color 0.2s; */
+}
+
+.action-btn:hover {
+  background-color: rgba(255, 255, 255, 0.35);
+}
+
+/* Header Colors by Type */
+.visual-box[data-type='Directory']  {
+  --box-bg: var(--header-directory-bg);
+}
+.visual-box[data-type='File']  {
+  --box-bg: var(--header-file-bg);
+}
+.visual-box[data-type='ClassDefinition'] {
+  --box-bg: var(--header-class-bg);
+}
+.visual-box[data-type='FunctionDefinition'] {
+  --box-bg: var(--header-function-bg);
+}
+.visual-box[data-type='VariableDefinition'] {
+  --box-bg: var(--header-variable-bg);
+}
+
+.visual-box[data-type='Directory'] > .visual-box-content {
+  background-color: var(--content-directory-bg);
+}
+.visual-box[data-type='File'] > .visual-box-content {
+  background-color: var(--content-file-bg);
+}
+.visual-box[data-type='ClassDefinition'] > .visual-box-content {
+  background-color: var(--content-class-bg);
+  padding: 0;
+}
+.visual-box[data-type='FunctionDefinition'] > .visual-box-content {
+  background-color: var(--content-function-bg);
+}
+.visual-box[data-type='VariableDefinition'] > .visual-box-content {
+  background-color: var(--content-variable-bg);
+}
+
+/* Properties Panel */
+#prop-content .prop-group {
+  margin-bottom: 12px;
+}
+#prop-content label {
+  display: block;
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 4px;
+}
+#prop-content input[type='text'],
+#prop-content textarea {
+  width: calc(100% - 12px);
+  padding: 5px;
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+}
+#prop-content input[type='text']:focus,
+#prop-content textarea:focus {
+  outline: 1px solid var(--button-bg);
+  border-color: var(--button-bg);
+}
+#prop-content textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+
+/* Class table style */
+.class-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  /* margin-top: 4px; */
+  /* border: 1px solid #e1e4e8; */
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.class-table th,
+.class-table td {
+  border-bottom: 1px solid var(--panel-border);
+  padding: 3px 4px;
+  text-align: left;
+  vertical-align: middle;
+}
+.class-table tr:last-child td {
+  border-bottom: none;
+}
+
+.class-table th {
+  background-color: var(--header-bg);
+  font-weight: 600;
+}
+.class-table input {
+  width: calc(100% - 4px);
+  border: none;
+  background: transparent;
+  padding: 2px;
+  font-size: 11px;
+  border-radius: 2px;
+}
+.class-table input:focus {
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--button-bg);
+}
+
+/* Class table's action button needs to be styled differently since it's not on a colored header */
+.class-table .action-btn {
+  color: #666;
+  background-color: #f1f1f1;
+}
+
+.class-table .action-btn:hover {
+  color: #333;
+  background-color: #e5e5e5;
+}
+
+.class-table .drag-handle {
+  text-align: center;
+  color: #a0a0a0;
+  width: 16px;
+  padding-left: 6px;
+  padding-right: 2px;
+}
+
+.class-table tr.selected {
+  background-color: var(
+    --selected-bg
+  ) !important; /* use important to override hover states */
+  color: var(--selected-fg);
+}
+
+.class-table tr.selected input {
+  color: var(--selected-fg);
+  background-color: transparent;
+}
+.class-table tr.selected .action-btn {
+  color: var(--selected-fg);
+  background-color: rgba(255, 255, 255, 0.2);
+}
+.class-table tr.selected .action-btn:hover {
+  background-color: rgba(255, 255, 255, 0.35);
+}
+.class-table tr.selected .drag-handle {
+  color: var(--selected-fg);
+}
+
+tr.dragging {
+  opacity: 0.5;
+  background: #f0f0f0;
+}
+
+/* Styles for deleted items */
+.nav-item.deleted .nav-item-name,
+.visual-box.deleted .visual-box-name {
+  text-decoration: line-through;
+}
+
+.nav-item.deleted {
+  color: #999;
+  font-style: italic;
+}
+
+.visual-box.deleted {
+  opacity: 0.65;
+}
+
+.visual-box.deleted > .visual-box-header {
+  background: #999 !important;
+}

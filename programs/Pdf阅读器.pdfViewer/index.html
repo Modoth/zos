@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>PDF Reader</title>
+    <link rel="stylesheet" href="./main.css" />
+  </head>
+  <body>
+    <!-- App Container -->
+    <div id="app-container">
+      <!-- MODIFIED: Toolbar is hidden by default. Its content remains for JS access if needed, but it's not visible. -->
+      <header id="toolbar">
+        <div class="toolbar-group">
+          <button id="outline-btn" class="btn" title="Table of Contents (t)">
+            TOC
+          </button>
+          <button id="crop-btn" class="btn" title="Crop Margins (c)">
+            Crop
+          </button>
+        </div>
+        <div class="toolbar-group">
+          <!-- Page navigation controls have been moved out of the toolbar -->
+        </div>
+        <div class="toolbar-group">
+          <select id="scale-select">
+            <option value="page-fit" selected>Fit Page</option>
+            <option value="page-width">Fit Width</option>
+            <option value="page-actual">Actual Size</option>
+            <option value="0.5">50%</option>
+            <option value="1">100%</option>
+            <option value="1.5">150%</option>
+            <option value="2">200%</option>
+            <option value="3">300%</option>
+          </select>
+        </div>
+      </header>
+
+      <!-- PDF Viewer -->
+      <main id="viewer-container">
+        <canvas id="pdf-canvas"></canvas>
+      </main>
+    </div>
+
+    <!-- MODIFIED: Page Navigation moved to its own element at the bottom -->
+    <div id="page-nav">
+      <button id="prev-page-btn" class="btn" title="Previous Page (←)">
+        Prev
+      </button>
+      <div id="page-info">
+        <input type="number" id="page-num" min="1" />
+        <span>/</span>
+        <span id="page-count">0</span>
+      </div>
+      <button id="next-page-btn" class="btn" title="Next Page (→)">Next</button>
+    </div>
+
+    <!-- Outline / Table of Contents Panel -->
+    <aside id="outline-container">
+      <div id="outline-header">Contents</div>
+      <div id="outline-content"></div>
+    </aside>
+
+    <!-- Crop Controls Panel -->
+    <div id="crop-controls">
+      <div class="toolbar-group" style="justify-content: space-between">
+        <button id="auto-crop-current-btn" class="btn">Auto-Crop Page</button>
+        <button id="reset-crop-btn" class="btn">Reset This Page</button>
+      </div>
+      <div class="crop-slider-group">
+        <label for="crop-top">Top:</label>
+        <input
+          type="range"
+          id="crop-top"
+          class="crop-slider"
+          min="0"
+          max="50"
+          value="0"
+        />
+        <span id="crop-top-value">0%</span>
+      </div>
+      <div class="crop-slider-group">
+        <label for="crop-right">Right:</label>
+        <input
+          type="range"
+          id="crop-right"
+          class="crop-slider"
+          min="0"
+          max="50"
+          value="0"
+        />
+        <span id="crop-right-value">0%</span>
+      </div>
+      <div class="crop-slider-group">
+        <label for="crop-bottom">Bottom:</label>
+        <input
+          type="range"
+          id="crop-bottom"
+          class="crop-slider"
+          min="0"
+          max="50"
+          value="0"
+        />
+        <span id="crop-bottom-value">0%</span>
+      </div>
+      <div class="crop-slider-group">
+        <label for="crop-left">Left:</label>
+        <input
+          type="range"
+          id="crop-left"
+          class="crop-slider"
+          min="0"
+          max="50"
+          value="0"
+        />
+        <span id="crop-left-value">0%</span>
+      </div>
+    </div>
+
+    <!-- Initial Screen & Loader -->
+    <div id="welcome-screen">
+      <h1>PDF Reader</h1>
+      <label for="file-input" id="file-input-label" class="btn"
+        >Choose PDF File</label
+      >
+      <input type="file" id="file-input" accept=".pdf" />
+    </div>
+
+    <div id="loader">
+      <div class="spinner"></div>
+      <span id="loader-text">Loading...</span>
+    </div>
+
+    <!-- PDF.js Library -->
+    <script
+      src="/cdn/cdnjs.cloudflare.com/ajax/libs/pdf.js/5.3.93/pdf.min.mjs"
+      type="module"
+    ></script>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

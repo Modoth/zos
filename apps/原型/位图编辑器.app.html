@@ -1,0 +1,1245 @@
+<script>
+
+class ResizeWatcher {
+  constructor(target = window) {
+    /**@type Window & typeof globalThis*/
+    this.target_ = target
+    this.target_.onresize = (ev) => this.onResize_(ev)
+    this.resizeThreshold_ = 10
+    this.callbacks_ = []
+    this.isWatching_ = false
+    this.checkThreshold_ = 200
+  }
+  register(callback) {
+    callback && this.callbacks_.push(callback)
+    if (!this.isWatching_) {
+      this.isWatching_ = true
+      this.lastCheckTime_ = 0
+      this.lastW_ = this.target_.innerWidth
+      this.lastH_ = this.target_.innerHeight
+    }
+  }
+
+  unregister(callback) {
+    if (!callback) {
+      return
+    }
+    const idx = this.callbacks_.findIndex((c) => c === callback)
+    if (idx < 0) {
+      return
+    }
+    this.callbacks_.splice(idx, 1)
+    if (this.callbacks_.length === 0) {
+      this.isWatching_ = false
+    }
+  }
+
+  onResize_(/**@type UIEvent*/ ev) {
+    if (!this.isWatching_) {
+      return
+    }
+    const now = Date.now()
+    if (now - this.lastCheckTime_ < this.checkThreshold_) {
+      return
+    }
+    this.lastCheckTime_ = now
+    let w = this.target_.innerWidth
+    let h = this.target_.innerHeight
+
+    if (
+      Math.abs(this.lastW_ - w) < this.resizeThreshold_ &&
+      Math.abs(this.lastH_ - h) < this.resizeThreshold_
+    ) {
+      return
+    }
+    this.lastW_ = w
+    this.lastH_ = h
+    for (const callback of this.callbacks_) {
+      callback(w, h)
+    }
+  }
+}
+
+
+const registerDragMove = (document, target, start, moving, end) => {
+  let isMoving = false
+  const getPos = (ev) => {
+    if (ev.touches) {
+      return ev.touches[0]
+    } else {
+      return ev
+    }
+  }
+  const dragStart = (ev) => {
+    isMoving = true
+    start(getPos(ev))
+  }
+  const dragEnd = () => {
+    if (isMoving) {
+      end()
+    }
+    isMoving = false
+  }
+  const drag = (ev) => {
+    if (isMoving) {
+      ev.preventDefault()
+      moving(getPos(ev))
+    }
+  }
+  target.addEventListener('mousedown', dragStart, false)
+  document.addEventListener('mouseup', dragEnd, false)
+  document.addEventListener('mousemove', drag, false)
+  target.addEventListener('touchstart', dragStart, false)
+  document.addEventListener('touchend', dragEnd, false)
+  document.addEventListener('touchmove', drag, { passive: false })
+}
+
+class DragMoveCanvas {
+  constructor(bufferX, bufferY, getRgba, root, ratio) {
+    this.bufferX_ = bufferX
+    this.bufferY_ = bufferY
+    this.getRgba_ = getRgba
+    this.root_ = root
+    this.ratio_ = ratio
+    const backgroundCanvas = document.createElement('canvas')
+    this.root_.appendChild(backgroundCanvas)
+    this.backgroundCanvas_ = backgroundCanvas
+    this.backgroundCanvas_.style.position = 'absolute'
+    const canvas = document.createElement('canvas')
+    this.root_.appendChild(canvas)
+    this.root_.style.overflow = 'hidden'
+    this.canvas_ = canvas
+    this.updateCanvasSize_()
+    new ResizeWatcher(window).register(this.updateCanvasSize_.bind(this))
+    this.canvasContext_ = this.canvas_.getContext('2d')
+    this.backgroundCanvasContext_ = this.backgroundCanvas_.getContext('2d')
+    this.registerCanvasDrag_()
+  }
+
+  registerCanvasDrag_() {
+    let start
+    let dx = 0
+    let dy = 0
+    let threshold = 1
+    this.canvas_.onclick = (ev) =>
+      this.onClick && this.onClick(ev.clientX, ev.clientY)
+    registerDragMove(
+      document,
+      this.canvas_,
+      (pos) => (start = pos),
+      (pos) => {
+        dx = pos.screenX - start.screenX
+        dy = pos.screenY - start.screenY
+        this.canvas_.style.transform = `translate(${dx - this.offsetX_}px,${
+          dy - this.offsetY_
+        }px)`
+        this.backgroundCanvas_.style.transform = `translate(${
+          dx - this.offsetX_
+        }px,${dy - this.offsetY_}px)`
+      },
+      () => {
+        if (Math.abs(dx) + Math.abs(dy) > threshold && this.onMoved) {
+          this.onMoved(Math.floor(-dx), Math.floor(-dy))
+          dx = 0
+          dy = 0
+        }
+      }
+    )
+  }
+
+  updateCanvasSize_() {
+    this.width = this.root_.clientWidth
+    this.height = this.root_.clientHeight
+    this.offsetX_ = Math.floor(this.width * this.bufferX_)
+    this.offsetY_ = Math.floor(this.height * this.bufferY_)
+    this.canvasWidth_ = this.width + 2 * this.offsetX_
+    this.canvas_.width = this.canvasWidth_ * this.ratio_
+    this.canvasHeight_ = this.height + 2 * this.offsetY_
+    this.canvas_.height = this.canvasHeight_ * this.ratio_
+    this.canvas_.style.width = this.canvasWidth_
+    this.canvas_.style.height = this.canvasHeight_
+    this.backgroundCanvas_.width = this.canvas_.width
+    this.backgroundCanvas_.style.width = this.canvas_.style.width
+    this.backgroundCanvas_.height = this.canvas_.height
+    this.backgroundCanvas_.style.height = this.canvas_.style.height
+    if (this.onSizeChange) {
+      this.onSizeChange(this.width, this.height)
+    }
+  }
+
+  drawGrid_({ x, y, width, height }) {
+    this.backgroundCanvasContext_.clearRect(
+      0,
+      0,
+      this.backgroundCanvas_.width,
+      this.backgroundCanvas_.height
+    )
+    this.backgroundCanvasContext_.strokeStyle = '#8884'
+    const dx = (this.offsetX_ - x) % width
+    const dy = (this.offsetY_ - y) % height
+    this.backgroundCanvasContext_.beginPath()
+
+    for (
+      let y = dy * this.ratio_;
+      y < this.backgroundCanvas_.height;
+      y += height * this.ratio_
+    ) {
+      this.backgroundCanvasContext_.moveTo(0, y)
+      this.backgroundCanvasContext_.lineTo(this.backgroundCanvas_.width, y)
+    }
+    for (
+      let x = dx * this.ratio_;
+      x < this.backgroundCanvas_.width;
+      x += width * this.ratio_
+    ) {
+      this.backgroundCanvasContext_.moveTo(x, 0)
+      this.backgroundCanvasContext_.lineTo(x, this.backgroundCanvas_.height)
+    }
+    this.backgroundCanvasContext_.stroke()
+  }
+
+  redraw(grid) {
+    console.log('redraw')
+    if (grid) {
+      this.drawGrid_(grid)
+    }
+    this.canvas_.style.transform = `translate(${-this.offsetX_}px,${-this
+      .offsetY_}px)`
+    this.backgroundCanvas_.style.transform = `translate(${-this
+      .offsetX_}px,${-this.offsetY_}px)`
+    this.draw(
+      -this.offsetX_,
+      -this.offsetY_,
+      this.canvasWidth_,
+      this.canvasHeight_
+    )
+  }
+
+  draw(x, y, width, height) {
+    const px = Math.floor(x * this.ratio_)
+    const py = Math.floor(y * this.ratio_)
+    const pwidth = Math.floor((x + width) * this.ratio_) - px
+    const pheight = Math.floor((y + height) * this.ratio_) - py
+    const imgData = new ImageData(pwidth, pheight)
+    for (let j = 0; j < pheight; j++) {
+      for (let i = 0; i < pwidth; i++) {
+        const bits = this.getRgba_(
+          Math.floor((px + i) / this.ratio_),
+          Math.floor((py + j) / this.ratio_)
+        )
+        let idx = (i + j * pwidth) * 4
+        imgData.data[idx] = bits[0]
+        imgData.data[idx + 1] = bits[1]
+        imgData.data[idx + 2] = bits[2]
+        imgData.data[idx + 3] = bits[3]
+      }
+    }
+    this.canvasContext_.putImageData(
+      imgData,
+      Math.floor((x + this.offsetX_) * this.ratio_),
+      Math.floor((y + this.offsetY_) * this.ratio_)
+    )
+  }
+}
+
+
+class Modal {
+  constructor() {
+    this.container_ = document.body
+  }
+
+  showModal(msg, onclose, input = null) {
+    let panel = document.createElement('div')
+    panel.className = 'modal-panel'
+    let closeModal = (ok) => {
+      this.container_.removeChild(panel)
+      onclose(ok)
+    }
+    panel.onclick = () => closeModal(false)
+    let div = document.createElement('div')
+    div.onclick = (ev) => ev.stopPropagation()
+    let title = document.createElement('h1')
+    title.innerText = msg
+    let btnGroups = document.createElement('div')
+    btnGroups.classList.add('btn-groups')
+    let btnOk = document.createElement('input')
+    btnOk.type = 'button'
+    btnOk.value = '确定'
+    btnOk.onclick = () => closeModal(true)
+    let btnCancle = document.createElement('input')
+    btnCancle.type = 'button'
+    btnCancle.value = '取消'
+    btnCancle.onclick = () => closeModal(false)
+    div.appendChild(title)
+    if (input) {
+      div.appendChild(input)
+      div.addEventListener('keydown', (k) => {
+        if (k && k.key === 'Enter') {
+          k.stopPropagation()
+          closeModal(true)
+          return
+        }
+        if (k && k.key === 'Escape') {
+          k.stopPropagation()
+          closeModal(false)
+          return
+        }
+      })
+    }
+    div.appendChild(btnGroups)
+    btnGroups.appendChild(btnOk)
+    btnGroups.appendChild(btnCancle)
+    panel.appendChild(div)
+    this.container_.appendChild(panel)
+    let focusEle = input || btnOk || btnCancle
+    focusEle.focus()
+  }
+
+  prompt(/**@type string */ msg, /**@type any */ defValue = null, opt) {
+    return new Promise((resolve) => {
+      let txbInput = document.createElement('input')
+      txbInput.type = 'input'
+      txbInput.value = defValue
+      if (opt) {
+        txbInput.type = opt.type
+        txbInput.max = opt.max
+        txbInput.min = opt.min
+        txbInput.step = opt.step
+      }
+      ;[('autocomplete', 'autocorrect', 'autocapitalize')].forEach((prop) =>
+        txbInput.setAttribute(prop, 'off')
+      )
+      ;['spellcheck'].forEach((prop) => txbInput.setAttribute(prop, 'false'))
+      this.showModal(
+        msg,
+        (ok) => {
+          if (ok) {
+            resolve(txbInput.value)
+          } else {
+            resolve(null)
+          }
+        },
+        txbInput
+      )
+    })
+  }
+
+  confirm(/**@type string */ msg) {
+    return new Promise((resolve) => {
+      this.showModal(msg, (ok) => resolve(!!ok))
+    })
+  }
+
+  popup(/**@type HTMLElement */ ele, callback = null, showClose = true) {
+    return new Promise((resolve) => {
+      let panel = document.createElement('div')
+      panel.className = 'popup-panel'
+      let closeModal = (ok) => {
+        try {
+          this.container_.removeChild(panel)
+        } catch {}
+        resolve(ok)
+      }
+      if (showClose) {
+        let btnClose = document.createElement('span')
+        // btnClose.innerText = '×';
+        btnClose.classList.add('close')
+        btnClose.onclick = () => closeModal(false)
+        panel.appendChild(btnClose)
+      }
+      panel.appendChild(ele)
+      this.container_.appendChild(panel)
+      if (callback) {
+        callback(closeModal)
+      }
+    })
+  }
+
+  toast(msg, timeout = 1000) {
+    return new Promise((resolve) => {
+      let panel = document.createElement('div')
+      panel.className = 'toast-panel'
+      let div = document.createElement('div')
+      panel.appendChild(div)
+      let span = document.createElement('span')
+      span.innerText = msg
+      div.appendChild(span)
+      this.container_.appendChild(panel)
+      setTimeout(() => {
+        this.container_.removeChild(panel)
+        resolve()
+      }, timeout)
+    })
+  }
+}
+
+
+const assert = (
+  /**@type boolean */ condition,
+  errorMessage = 'Error'
+) => {
+  if (!condition) {
+    throw new Error(errorMessage)
+  }
+}
+
+const assertPara = (/**@type boolean */ condition, paraName = '') => {
+  if (!condition) {
+    throw new Error(`Invalid Parameter  ${paraName}`)
+  }
+}
+
+
+const nameof = (obj) => {
+  return Object.keys(obj)[0]
+}
+
+
+const remainDevide = (x, y) => {
+  const remain = x % y
+  return [(x - remain) / y, remain]
+}
+
+class FlexBitmap {
+  constructor(width, height, bufferSize = 10) {
+    assertPara(width >= 0, nameof({ width }))
+    assertPara(height >= 0, nameof({ height }))
+    this.bufferSize_ = parseInt(bufferSize)
+    assertPara(this.bufferSize_ > 0, nameof({ bufferSize }))
+    /**@type [any]*/
+    this.buffers_ = []
+    this.interWidth_ = 0
+    this.bufferPerRow_ = 0
+    this.width = 0
+    this.height = 0
+    this.guaranteeSize_(width - 1, height - 1)
+  }
+
+  guaranteeSize_(x, y) {
+    if (x < this.width && y < this.height) {
+      return
+    }
+    if (x >= this.width) {
+      this.width = x + 1
+    }
+    if (this.width > this.interWidth_) {
+      const bufferPerRow = Math.max(Math.ceil(this.width / this.bufferSize_), 1)
+      const newBuffers = []
+      for (let j = 0; j < this.height; j++) {
+        for (let i = 0; i < this.bufferPerRow_; i++) {
+          newBuffers.push(this.buffers_[i + j * this.bufferPerRow_])
+        }
+        for (let i = this.bufferPerRow_; i < bufferPerRow; i++) {
+          newBuffers.push(new Uint32Array(this.bufferSize_))
+        }
+      }
+      this.bufferPerRow_ = bufferPerRow
+      this.interWidth_ = bufferPerRow * this.bufferSize_
+      this.buffers_ = newBuffers
+    }
+    if (y >= this.height) {
+      const newHeight = y + 1
+      this.buffers_.push(
+        ...Array.from(
+          { length: (newHeight - this.height) * this.bufferPerRow_ },
+          () => new Uint32Array(this.bufferSize_)
+        )
+      )
+      this.height = newHeight
+    }
+  }
+
+  nonEmptyRow_(scanInverse = false) {
+    for (let j = 0; j < this.height; j++) {
+      let fixJ = scanInverse ? this.height - 1 - j : j
+      for (let k = 0; k < this.bufferPerRow_; k++) {
+        const buffer = this.buffers_[k + this.bufferPerRow_ * fixJ]
+        for (let i = 0; i < this.bufferSize_; i++) {
+          if (buffer[i] & 0xff) {
+            return fixJ
+          }
+        }
+      }
+    }
+  }
+
+  nonEmptyColumn_(scanInverse = false) {
+    for (let k = 0; k < this.bufferPerRow_; k++) {
+      let fixK = scanInverse ? this.bufferPerRow_ - 1 - k : k
+      for (let i = 0; i < this.bufferSize_; i++) {
+        let fixI = scanInverse ? this.bufferSize_ - 1 - i : i
+        for (let j = 0; j < this.height; j++) {
+          const buffer = this.buffers_[fixK + this.bufferPerRow_ * j]
+          if (buffer[fixI] & 0xff) {
+            return fixK * this.bufferSize_ + fixI
+          }
+        }
+      }
+    }
+  }
+
+  getRegion() {
+    let top = this.nonEmptyRow_()
+    let bottom = this.nonEmptyRow_(true) + 1
+    let left = this.nonEmptyColumn_()
+    let right = this.nonEmptyColumn_(true) + 1
+    return [top, right, bottom, left]
+  }
+
+  get(x, y) {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) {
+      return undefined
+    }
+    const [rowBufferIdx, offset] = remainDevide(x, this.bufferSize_)
+    return this.buffers_[y * this.bufferPerRow_ + rowBufferIdx][offset]
+  }
+
+  set(x, y, value) {
+    this.guaranteeSize_(x, y)
+    const [rowBufferIdx, offset] = remainDevide(x, this.bufferSize_)
+    this.buffers_[y * this.bufferPerRow_ + rowBufferIdx][offset] = value
+  }
+
+  toString() {
+    const rows = []
+    for (let j = 0; j < this.height; j++) {
+      let row = []
+      for (let k = 0; k < this.bufferPerRow_; k++) {
+        const buffer = this.buffers_[k + this.bufferPerRow_ * j]
+        for (let i = 0; i < this.bufferSize_; i++) {
+          if (i + k * this.bufferSize_ >= this.width) {
+            row.push(''.padStart(8, 'x'))
+          } else {
+            row.push(buffer[i].toString('16').padStart(8, '0'))
+          }
+        }
+      }
+      rows.push(row.join('\t'))
+    }
+    return rows.join('\n')
+  }
+}
+
+
+class ColorPaletteFactory {
+  create(colors, selectedColor, onSelect) {
+    const root = document.createElement('div')
+    root.onclick = () => onSelect && onSelect(null)
+    const shadow = root.attachShadow({ mode: 'closed' })
+    const palette = document.createElement('div')
+    shadow.appendChild(palette)
+    palette.classList.add('palette')
+    const style = (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = ":root {\n  --color: #fff;\n}\n\n.palette {\n  width: 80%;\n  align-content: space-between;\n  padding: 10px;\n  margin: 10px 10%;\n  backdrop-filter: blur(5px);\n  border-radius: 8px;\n  display: flex;\n  flex-wrap: wrap;\n  max-height: 60vh;\n  overflow: auto;\n  background: #fffe;\n}\n\n.palette > div {\n  width: 17%;\n  height: 48px;\n  margin: 10px auto;\n  border-radius: 8px;\n  box-shadow: 1px 1px 1px #000c;\n}\n.palette > div.selected {\n  box-shadow: 1px 1px 3px #0087ff;\n}\n"
+      return style
+    })()
+    shadow.appendChild(style)
+    colors.forEach((c) => {
+      const cell = document.createElement('div')
+      cell.style.backgroundColor = c
+      if (c === selectedColor) {
+        cell.classList.add('selected')
+      }
+      palette.appendChild(cell)
+      cell.onclick = (ev) => {
+        ev.stopPropagation()
+        onSelect && onSelect(c)
+      }
+    })
+    return root
+  }
+}
+
+
+const loadImageData = (/**@string */ url) => {
+  /**@type Promise<ImageData> */
+  const task = new Promise((resolve, reject) => {
+    const img = document.createElement('img')
+    img.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      resolve(ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight))
+    }
+    img.onerror = () => reject()
+    img.src = url
+  })
+  return task
+}
+
+/**@type { (file:Blob, type: 'ArrayBuffer' | 'DataURL' | 'Text')=>Promise<any> } */
+
+const readFile = (file, type = 'ArrayBuffer') => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      resolve(reader.result)
+    }
+    reader.onerror = reject
+    reader.onabort = reject
+    reader['readAs' + type](file)
+  })
+}
+
+class FileSelector {
+  constructor(/**@type HTMLElement */ root = document.body) {
+    if (!window.$localStorage) {
+      this.btnFile_ = document.createElement('input')
+      this.btnFile_.style.display = 'none'
+      this.btnFile_.type = 'file'
+      root.appendChild(this.btnFile_)
+    }
+  }
+
+  selectFile(
+    mimeType = '*',
+    /**@type { 'ArrayBuffer' | 'DataURL' | 'Text' } */ format = 'ArrayBuffer',
+    /**@type { { (result :{file:File, data: ArrayBuffer | String }):any} } */
+    callback
+  ) {
+    if (this.btnFile_) {
+      this.btnFile_.accept = mimeType
+      this.btnFile_.onchange = async () => {
+        this.btnFile_.onchange = null
+        const file = this.btnFile_.files[0]
+        if (!file) {
+          return
+        }
+        const data = await readFile(file, format)
+        callback({ file, data })
+      }
+      this.btnFile_.click()
+      return
+    }
+    window.$localStorage.openFile(mimeType, format).then((res) => {
+      callback(res)
+    })
+  }
+}
+
+
+const sleep = (timeout) =>
+  new Promise((resolve) => setTimeout(resolve, timeout));
+
+
+class App {
+  constructor() {
+    /**@type HTMLElement*/
+    this.root
+  }
+  async initComponents() {
+    const appStyle = (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = "html,\nbody,\n#app {\n  overflow: hidden;\n}\n"
+      return style
+    })()
+    this.fileSelector_ = new FileSelector(this.root)
+    this.root.appendChild(appStyle)
+    const menuItems = [
+      {
+        name: '清空',
+        onclick: this.clear_.bind(this),
+      },
+      {
+        name: '预览',
+        onclick: this.export_.bind(this),
+      },
+      {
+        name: '导入',
+        onclick: this.import_.bind(this),
+      },
+    ]
+    const menu = document.createElement('div')
+    menu.classList.add('menu')
+    menuItems.forEach((m) => {
+      const item = document.createElement('div')
+      item.onclick = (ev) => {
+        ev.stopPropagation()
+        m.onclick()
+      }
+      item.classList.add('menu-item')
+      item.innerText = m.name
+      menu.appendChild(item)
+    })
+    const paletteStyle = (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = ".menu {\n  align-items: center;\n  align-content: space-between;\n  padding: 5px;\n  margin: 0px 10%;\n  background: #fff8;\n  backdrop-filter: blur(5px);\n  border-radius: 8px;\n  display: flex;\n  background: #fffe;\n  z-index: 1;\n}\n.menu-item {\n  margin: 5px auto;\n  padding: 5px 10px;\n}\n\n.popup-root {\n  display: flex;\n  justify-content: center;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n}\n\n.palette {\n  display: flex;\n  align-items: center;\n}\n"
+      return style
+    })()
+    this.colors_ = [
+      '#00000000',
+      '#ccccccff',
+      '#99cc66ff',
+      '#ccccffff',
+      '#cccc99ff',
+      '#ffccccff',
+      '#99ccccff',
+      '#ffffccff',
+      '#e9ae6aff',
+      '#cc9999ff',
+    ]
+    const palette = new ColorPaletteFactory().create(
+      this.colors_,
+      '#00000000',
+      this.selectColor_.bind(this)
+    )
+    palette.classList.add('palette')
+    const popupRoot = document.createElement('div')
+    popupRoot.onclick = () => this.closePopup && this.closePopup()
+    popupRoot.classList.add('popup-root')
+    popupRoot.appendChild(palette)
+    popupRoot.appendChild(menu)
+    popupRoot.appendChild(paletteStyle)
+    this.popupRoot_ = popupRoot
+    this.modal_ = new Modal()
+    this.ratio_ = Math.min(window.devicePixelRatio, 2)
+    this.maxWidth_ = 2048
+    this.maxHeight_ = 2048
+    this.dragMoveCanvas_ = new DragMoveCanvas(
+      0.5,
+      0.5,
+      this.getRgba_.bind(this),
+      this.root,
+      this.ratio_
+    )
+  }
+
+  clear_() {
+    this.closePopup()
+    this.newImage_()
+    this.redraw_()
+  }
+
+  async loadImageData_(/**@type ImageData */ imgData) {
+    const scale = Math.max(
+      1,
+      imgData.width / this.maxWidth_,
+      imgData.height / this.maxHeight_
+    )
+    const width = Math.floor(imgData.width / scale)
+    const height = Math.floor(imgData.height / scale)
+    const data = imgData.data
+    const newBitmaps = new FlexBitmap(width, height)
+    for (let j = 0; j < height; j++) {
+      const fixJ = Math.floor(j * scale)
+      for (let i = 0; i < width; i++) {
+        const idx = (Math.floor(i * scale) + fixJ * imgData.width) * 4
+        let r = data[idx] << 24
+        if (r < 0) {
+          r += 0x100000000
+        }
+        const color =
+          r + (data[idx + 1] << 16) + (data[idx + 2] << 8) + data[idx + 3]
+        newBitmaps.set(i, j, color)
+      }
+    }
+    this.bitmaps = newBitmaps
+    this.redraw_()
+  }
+
+  async import_() {
+    this.closePopup()
+    await this.fileSelector_.selectFile('image/*', 'DataURL', async (res) => {
+      if (res && res.data) {
+        const imgData = await loadImageData(res.data)
+        await this.loadImageData_(imgData)
+      }
+    })
+  }
+
+  getPreviewImage_(ppw, pph, dx, dy, sourceData) {
+    if (ppw < 1 || pph < 1 || dx < 0 || dy < 0) {
+      return null
+    }
+    const width = sourceData.width * ppw + 2 * dx
+    const height = sourceData.height * pph + 2 * dy
+    if (width >= this.maxWidth_ || height > this.maxHeight_) {
+      return null
+    }
+    const imageData = new ImageData(width, height)
+    for (let j = 0; j < sourceData.height; j++) {
+      for (let i = 0; i < sourceData.width; i++) {
+        const sourceIdx = (j * sourceData.width + i) * 4
+        const r = sourceData.data[sourceIdx]
+        const g = sourceData.data[sourceIdx + 1]
+        const b = sourceData.data[sourceIdx + 2]
+        const a = sourceData.data[sourceIdx + 3]
+        for (let n = 0; n < pph; n++) {
+          for (let m = 0; m < ppw; m++) {
+            const idx = (dx + i * ppw + m + (dy + j * pph + n) * width) * 4
+            imageData.data[idx] = r
+            imageData.data[idx + 1] = g
+            imageData.data[idx + 2] = b
+            imageData.data[idx + 3] = a
+          }
+        }
+      }
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    ctx.putImageData(imageData, 0, 0)
+    const imgUrl = canvas.toDataURL()
+    return { width, height, imgUrl }
+  }
+
+  getPreviewImageData_() {
+    const [top, right, bottom, left] = this.bitmaps.getRegion()
+    const width = right - left
+    const height = bottom - top
+    if (!width || !height) {
+      return
+    }
+
+    const imageData = new ImageData(width, height)
+    for (let y = 0; y < bottom - top; y++) {
+      for (let x = 0; x < right - left; x++) {
+        const color = this.bitmaps.get(x + left, y + top)
+        const r = (color >> 24) & 0xff
+        const g = (color >> 16) & 0xff
+        const b = (color >> 8) & 0xff
+        const a = color & 0xff
+        const idx = (x + y * width) * 4
+        imageData.data[idx] = r
+        imageData.data[idx + 1] = g
+        imageData.data[idx + 2] = b
+        imageData.data[idx + 3] = a
+      }
+    }
+    return imageData
+  }
+
+  createPreviewPanel_(imageData, onclose) {
+    const root = document.createElement('div')
+    root.onclick = onclose
+    const shadow = root.attachShadow({ mode: 'closed' })
+    const style = (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = ":host {\n  display: flex;\n  align-items: center;\n}\n\n.preview {\n  margin: 0px auto;\n  padding: 20px;\n  background: white;\n  border-radius: 8px;\n  box-shadow: 1px 1px 3px;\n  box-sizing: border-box;\n}\n\n.menu {\n  align-items: center;\n  align-content: space-between;\n  padding: 5px;\n  margin-bottom: -10px;\n  background: #fff8;\n  backdrop-filter: blur(5px);\n  border-radius: 8px;\n  display: flex;\n  background: #fffe;\n  z-index: 1;\n}\n.menu-item {\n  margin: 5px auto;\n  padding: 5px 10px;\n}\n\n.preview-img {\n  width: 80vw;\n  min-height: 20vh;\n  max-height: 60vh;\n  object-fit: contain;\n  background-image: linear-gradient(\n      45deg,\n      rgba(0, 0, 0, 0.067) 25%,\n      transparent 25%,\n      transparent 75%,\n      rgba(0, 0, 0, 0.067) 75%,\n      rgba(0, 0, 0, 0.067)\n    ),\n    linear-gradient(\n      45deg,\n      rgba(0, 0, 0, 0.067) 26%,\n      transparent 26%,\n      transparent 74%,\n      rgba(0, 0, 0, 0.067) 74%,\n      rgba(0, 0, 0, 0.067)\n    );\n  background-size: 20px 20px;\n  background-position: 0px 0px, 10px 10px;\n}\n\n.hidden {\n  display: none;\n}\n"
+      return style
+    })()
+    shadow.appendChild(style)
+    const preview = document.createElement('div')
+    preview.classList.add('preview')
+    const menu = document.createElement('div')
+    const previewImg = document.createElement('img')
+    previewImg.classList.add('preview-img')
+    let config = {
+      ppw: 1,
+      pph: 1,
+      dx: 0,
+      dy: 0,
+    }
+    let width = 0
+    let height = 0
+    let imgUrl = ''
+    const configsStack = []
+    const changeImg = (ppw, pph, dx, dy) => {
+      const img = this.getPreviewImage_(ppw, pph, dx, dy, imageData)
+      if (!img) {
+        return false
+      }
+      config = { ppw, pph, dx, dy }
+      ;({ width, height, imgUrl } = img)
+      previewImg.width = width / this.ratio_
+      previewImg.height = height / this.ratio_
+      previewImg.src = imgUrl
+      a.href = previewImg.src
+      return true
+    }
+    preview.onclick = (ev) => {
+      ev.stopPropagation()
+    }
+    const a = document.createElement('a')
+    a.classList.add('hidden')
+    a.download = '预览.png'
+    menu.appendChild(a)
+    const menuItems = [
+      {
+        name: '加大',
+        onclick: () => {
+          const his = config
+          changeImg(
+            config.ppw * 2,
+            config.pph * 2,
+            config.dx + config.ppw * 2,
+            config.dy + config.pph * 2
+          ) && configsStack.push(his)
+        },
+      },
+      {
+        name: '减小',
+        onclick: () => {
+          let config = configsStack.pop()
+          config && changeImg(config.ppw, config.pph, config.dx, config.dy)
+        },
+      },
+      {
+        name: '下载',
+        onclick: () => {
+          a.click()
+        },
+      },
+      {
+        name: '关闭',
+        onclick: () => {
+          onclose && onclose()
+        },
+      },
+    ]
+    menu.classList.add('menu')
+    menuItems.forEach((m) => {
+      const item = document.createElement('div')
+      item.onclick = (ev) => {
+        ev.stopPropagation()
+        m.onclick()
+      }
+      item.classList.add('menu-item')
+      item.innerText = m.name
+      menu.appendChild(item)
+    })
+    shadow.appendChild(preview)
+    preview.appendChild(previewImg)
+    preview.appendChild(menu)
+    changeImg(config.ppw, config.pph, config.dx, config.dy) &&
+      configsStack.push(config)
+    return root
+  }
+
+  async export_() {
+    this.closePopup()
+    const img = this.getPreviewImageData_()
+    if (!img || img.width == 0 || img.height === 0) {
+      return
+    }
+    let resolve
+    const root = this.createPreviewPanel_(img, () => resolve())
+    await this.modal_.popup(root, (r) => (resolve = r), false)
+  }
+
+  resizeCanvas_(width, height) {
+    this.displayWidth = Math.ceil(width / this.ppw)
+    this.displayHeight = Math.ceil(height / this.pph)
+    this.redraw_()
+  }
+
+  moveCanvasBy_(dpx, dpy) {
+    this.offsetPx += dpx
+    this.offsetPy += dpy
+    this.redraw_()
+  }
+
+  selectColor_(selectedColor) {
+    if (!selectedColor) {
+      this.closePopup()
+      return
+    }
+    const { x, y } = this
+    const newColor = parseInt(selectedColor.replace(/^#/, ''), 16)
+    this.bitmaps.set(x, y, newColor)
+    this.dragMoveCanvas_.draw(
+      x * this.ppw - this.offsetPx,
+      y * this.pph - this.offsetPy,
+      this.ppw,
+      this.pph
+    )
+    this.closePopup()
+  }
+
+  async changeCurrentPosition_(px, py) {
+    const [x, y] = this.getMapPosition_(px, py)
+    this.x = x
+    this.y = y
+    if (x < 0 || y < 0) {
+      return
+    }
+    await this.modal_.popup(
+      this.popupRoot_,
+      (closeModal) => (this.closePopup = closeModal),
+      false
+    )
+  }
+
+  getRgbaFromUint32_(color) {
+    return [24, 16, 8, 0].map((offset) => (color >> offset) & 0xff)
+  }
+
+  getMapPosition_(px, py) {
+    const x = Math.floor((px + this.offsetPx) / this.ppw)
+    const y = Math.floor((py + this.offsetPy) / this.pph)
+    return [x, y]
+  }
+
+  getRgba_(px, py) {
+    const [x, y] = this.getMapPosition_(px, py)
+    const color = this.bitmaps.get(x, y)
+    return this.getRgbaFromUint32_(color)
+  }
+
+  redraw_() {
+    this.dragMoveCanvas_.redraw({
+      x: this.offsetPx,
+      y: this.offsetPy,
+      width: this.ppw,
+      height: this.pph,
+    })
+  }
+
+  async newImage_() {
+    this.bitmaps = new FlexBitmap(90, 90, 100)
+  }
+
+  async start() {
+    this.dragMoveCanvas_.onMoved = this.moveCanvasBy_.bind(this)
+    this.dragMoveCanvas_.onSizeChange = this.resizeCanvas_.bind(this)
+    this.dragMoveCanvas_.onClick = this.changeCurrentPosition_.bind(this)
+    this.offsetPx = 0
+    this.offsetPy = 0
+    this.ppw = 24
+    this.pph = 24
+    this.newImage_()
+    this.resizeCanvas_(this.dragMoveCanvas_.width, this.dragMoveCanvas_.height)
+  }
+}
+</script>
+<html>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, maximum-scale=1.0,user-scalable=no, initial-scale=1"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="transparent" />
+  <script>
+
+class AppBase {
+  async init(/**@type HTMLElement */ root, data) {
+    this.storage = this.initStorage_()
+    this.root = root
+    this.data = await this.validateData(data)
+    await this.initComponents(this.root)
+    this.components = { root }
+    const componentNames = []
+    const append = (item) => {
+      if (item instanceof Array) {
+        for (const element of item) {
+          append(element)
+        }
+      } else if (item instanceof HTMLElement) {
+        this.root.appendChild(item)
+      } else if (typeof item === 'string') {
+        componentNames.push(item)
+      } else {
+        console.log(item)
+      }
+    }
+    let view = this.view(this.root)
+    append(view)
+    componentNames.forEach(
+      (item) =>
+        (this.components[this.getElementName(item)] = document.getElementById(
+          item
+        ))
+    )
+    await this.start(this.data)
+  }
+
+  initStorage_() {
+    if (window.$storage) {
+      return window.$storage
+    }
+    try {
+      const s = window.localStorage
+      return s
+    } catch {
+      return {
+        getItem: () => '',
+        setItem: () => true,
+      }
+    }
+  }
+
+  getElementName(id) {
+    return id.replace(/-(.)/g, (_, g) => g.toUpperCase())
+  }
+
+  async validateData(data) {
+    return data
+  }
+
+  async initComponents() {}
+
+  view() {}
+
+  async start() {
+    console.log('start')
+  }
+
+  async pause() {
+    console.log('pause')
+  }
+
+  async resume() {
+    console.log('pause')
+  }
+
+  async stop() {
+    console.log('stop')
+  }
+}
+
+
+window.onload = async () => {
+  let app = new AppBase()
+  if (App) {
+    let base = app
+    app = new App()
+    let current = app
+    while (current.__proto__ && current.__proto__ != Object.prototype) {
+      current = current.__proto__
+    }
+    current.__proto__ = base
+  }
+  window.app = app
+  await app.init(window.document.getElementById('app'), window.appData)
+}
+
+</script>
+  <style>
+.toast-panel,
+.modal-panel,
+.popup-panel {
+  position: fixed;
+  display: flex;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 999;
+  padding: 10px;
+}
+
+.toast-panel {
+  flex-direction: column-reverse;
+  pointer-events: none;
+}
+
+.popup-panel {
+  padding: 0;
+  background: #00000080;
+}
+
+.popup-panel > * {
+  flex: 1;
+}
+
+.modal-panel {
+  background-color: #00000080;
+}
+
+.toast-panel > div {
+  background-color: #00000080;
+  margin: 20px auto;
+  padding: 2px 5px;
+  border-radius: 0.25em;
+}
+
+.toast-panel > div > span {
+  font-size: 1.25em;
+  color: white;
+}
+
+.modal-panel > div {
+  background-color: white;
+  border-radius: 8px;
+  width: 80%;
+  margin: auto;
+  padding: 10px 20px;
+  border: #c0c0c0 solid 1px;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-panel > div > h1 {
+  font-size: 1.25em;
+  margin-block-start: 0.33em;
+}
+
+.modal-panel > div > input[type='input'] {
+  background: #fff;
+  /* flex: 1; */
+  height: 3em;
+  font-size: 1em;
+  /* padding: 5px; */
+  margin: 5px 10px;
+  border: #c0c0c0 solid 1px;
+  border-radius: 8px;
+  outline: 0 !important;
+  color: -internal-light-dark-color(black, white);
+  background-color: -internal-light-dark-color(white, black);
+}
+
+.btn-groups {
+  display: flex;
+  margin: 0 auto;
+  flex-direction: row-reverse;
+}
+
+.btn-groups > input[type='button'] {
+  font-size: 1.05em;
+  border-radius: 8px;
+  margin: 8px;
+  padding: 2px 8px;
+  flex: 1;
+}
+
+.close {
+  --box-size: 36px;
+  --size: 32px;
+  --half-size: 20px;
+  position: absolute;
+  width: var(--box-size);
+  height: var(--box-size);
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  padding: 2px;
+  background: #00000080;
+  border-radius: var(--size);
+}
+
+.close:before,
+.close:after {
+  position: absolute;
+  left: var(--half-size);
+  content: ' ';
+  height: var(--size);
+  width: 2px;
+  top: 4px;
+  background: white;
+}
+.close:before {
+  transform: rotate(45deg);
+}
+.close:after {
+  transform: rotate(-45deg);
+}
+
+</style>
+  <style>
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+</style>
+  <style rel="stylesheet" id="styleFont"></style>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

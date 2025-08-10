@@ -1,0 +1,109 @@
+.terminal-btn-container {
+  position: relative;
+}
+
+.terminal-btn-container.transparent {
+  background: transparent;
+  padding: 0;
+}
+
+.terminal-btn-run {
+  font-family:
+    MD Primer Bold,
+    Rubik,
+    Lato,
+    Lucida Grande,
+    Lucida Sans Unicode,
+    Tahoma,
+    Sans-Serif;
+  font-weight: 700;
+  font-size: 0.6rem;
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+}
+
+.terminal-btn-run::before {
+  content: '➤';
+  color: #cdcdcd;
+}
+
+.terminal-btn-run.executing::before {
+  content: '⋯';
+}
+
+.terminal-btn-result {
+  /* display: none; */
+  border-top: 1px solid #ccc;
+  border-radius: 0 !important;
+  display: block !important;
+  padding-top: 5px !important;
+  font-size: 0.75rem;
+  color: #888;
+  margin-top: 5px !important;
+  border-top-style: dashed;
+  padding-bottom: 1em;
+}
+.terminal-btn-container:not(.executed) .terminal-btn-result {
+  display: none !important;
+}
+
+body:not(.keep-code) .terminal-btn-container.executed:not(.keep-code) {
+  background: transparent;
+
+  & > *:not(.terminal-btn-result) {
+    display: none;
+  }
+}
+
+.terminal-btn-result,
+.terminal-btn-result div {
+  font-family: monospace !important;
+}
+
+.terminal-btn-container.transparent code.hljs {
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.terminal-btn-container.transparent > .terminal-btn-result {
+  /* border-top: none; */
+  /* padding-top: unset; */
+  margin-top: 5px;
+}
+
+.terminal-opened .terminal-btn-result {
+  display: block;
+}
+
+.terminal-btn-result > span {
+  display: block;
+}
+
+pre code.hljs {
+  padding: 0 !important;
+}
+
+code[contenteditable='true'] {
+  outline: none;
+}
+
+.markdown-body code.txt br {
+  display: unset;
+}
+
+body {
+  background: white;
+}
+
+.markdown-body .highlight pre,
+.markdown-body pre {
+  /* background-color: #f5f5f5 !important; */
+  /* border-radius: 2px !important; */
+}
+@media screen and (min-width: 780px) {
+  body {
+    padding: 24px;
+  }
+}

@@ -1,0 +1,75 @@
+<html lang="zh"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>可编程坦克大战沙盒</title>
+
+    
+  <link rel="stylesheet" href="./index.css"></head>
+  <body>
+    <div class="container">
+      <div id="editor-mode-panel" class="panel editor-panel">
+        <div class="mode-switch">
+          <button id="edit-mode-btn" class="active"></button><button id="run-mode-btn"></button>
+        </div>
+        <h3 id="script-editor-title"></h3>
+        <div class="team-management">
+          <label for="team-select" id="team-select-label"></label><select id="team-select"></select>
+          <div class="team-management-controls">
+            <button id="add-team-btn"></button><button id="remove-team-btn"></button>
+          </div>
+        </div>
+        <div class="parameter-section">
+          <h3 id="parameter-editor-title"></h3>
+          <div id="parameter-editor-container"></div>
+        </div>
+        <div class="parameter-section">
+          <h3 id="parameter-info-editor-title"></h3>
+          <textarea id="parameter-info-editor" rows="8"></textarea>
+        </div>
+        <textarea id="tank-script-editor"></textarea>
+        <h3 id="game-settings-title"></h3>
+        <div class="controls">
+          <button id="save-settings-btn"></button><button id="load-settings-btn"></button><button id="reset-settings-btn"></button>
+        </div>
+        <div class="status-section info-panel-editor">
+          <h3 id="current-settings-title"></h3>
+          <div id="settings-display">
+            <div class="common-status-wrapper"></div>
+            <div class="tank-info-tables-wrapper"></div>
+          </div>
+          <h3 id="log-output-title-editor"></h3>
+          <pre id="log-output-editor" class="log-output"></pre>
+        </div>
+      </div>
+      <div id="run-mode-panel" class="panel game-panel hidden">
+        <div class="mode-switch">
+          <button id="edit-mode-btn-run"></button><button id="run-mode-btn-run" class="active"></button>
+        </div>
+        <canvas id="game-canvas"></canvas>
+        <div class="controls">
+          <button id="start-game-btn"></button><button id="stop-game-btn" disabled=""></button><button id="toggle-info-overlay-btn"></button>
+        </div>
+        <!-- New: Touch controls for mobile -->
+        <div id="touch-controls" class="hidden">
+            <button id="touch-turn-left" data-key="KeyA">↺</button>
+            <button id="touch-move-forward" data-key="KeyW">↑</button>
+            <button id="touch-turn-right" data-key="KeyD">↻</button>
+            <button id="touch-shoot" data-key="ControlLeft"></button>
+        </div>
+      </div>
+    </div>
+    <div id="run-info-overlay" class="info-overlay">
+      <button id="close-info-overlay-btn" class="close-button">X</button>
+      <h3 id="game-info-title-overlay"></h3>
+      <div id="game-status-display-overlay" class="status-section">
+        <div class="common-status-wrapper"></div>
+        <div class="tank-info-tables-wrapper"></div>
+      </div>
+      <h3 id="log-output-title-overlay"></h3>
+      <pre id="log-output-overlay" class="log-output"></pre>
+    </div>
+
+    
+  
+
+<script src="./index.js" type="module"></script></body></html>

@@ -1,0 +1,19 @@
+class TxtEditor {
+  constructor(info) {
+    Object.assign(this, info)
+    this.info = info
+    this.id = 'txt-editor'
+    this.name = '文本编辑器'
+    this.editTypes = this.config.txtTypes
+    this.epriority = -1
+    this.useNodeImportmap = true
+  }
+
+  async open({ item, readonly }) {
+    const { default: Editor } = await import('./txteditor/index.js')
+    const editor = new Editor({ ...this.info, id: this.id, name: this.name })
+    return await editor.open({ item, readonly })
+  }
+}
+
+export default TxtEditor

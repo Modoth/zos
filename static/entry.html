@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; base-uri 'self'; img-src 'self' data: blob:;"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, maximum-scale=1.0,user-scalable=no, initial-scale=1"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script>
+      const CACHE_KEY = `importmap`
+      let importmap = globalThis.localStorage?.getItem?.(CACHE_KEY)
+      if (importmap) {
+        const importMapScript = document.createElement('script')
+        importMapScript.id = 'importmap'
+        importMapScript.type = 'importmap'
+        importMapScript.textContent = importmap
+        document.head.appendChild(importMapScript)
+      }
+    </script>
+    <!-- <link rel="icon" type="image/png" href="/static/favicon.ico"> -->
+    <link rel="manifest" href="/static/webmanifest.json" />
+    <title>zOS</title>
+    <script src="main.js"></script>
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body></body>
+</html>

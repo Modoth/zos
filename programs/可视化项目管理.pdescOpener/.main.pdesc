@@ -1,0 +1,223 @@
+{
+  "id": "id_1",
+  "name": "CAP",
+  "description": "",
+  "x": 10,
+  "y": 10,
+  "_type": "Project",
+  "files": [
+    {
+      "id": "id_2",
+      "name": "src",
+      "description": "",
+      "x": 8,
+      "y": 8,
+      "_type": "Directory",
+      "files": [
+        {
+          "id": "id_3",
+          "name": "main.js",
+          "description": "",
+          "x": 8,
+          "y": 8,
+          "_type": "File",
+          "type": "generic",
+          "definitions": [
+            {
+              "id": "id_4",
+              "name": "MyClass",
+              "description": "",
+              "x": 8,
+              "y": 8,
+              "_type": "ClassDefinition",
+              "fields": [
+                {
+                  "id": "id_5",
+                  "name": "count",
+                  "description": "",
+                  "x": 10,
+                  "y": 10,
+                  "_type": "VariableDefinition",
+                  "variableType": "number"
+                }
+              ],
+              "methods": [
+                {
+                  "id": "id_6",
+                  "name": "run",
+                  "description": "",
+                  "x": 10,
+                  "y": 10,
+                  "_type": "FunctionDefinition",
+                  "signature": "(): void"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id_7",
+      "name": ".main.pdesc",
+      "description": "",
+      "x": 8,
+      "y": 206,
+      "_type": "File",
+      "type": "generic",
+      "definitions": []
+    },
+    {
+      "id": "id_8",
+      "name": "css",
+      "description": "",
+      "x": 200,
+      "y": 216,
+      "_type": "Directory",
+      "files": [
+        {
+          "id": "id_18",
+          "name": "main.css",
+          "description": "",
+          "x": 8,
+          "y": 8,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        }
+      ]
+    },
+    {
+      "id": "id_9",
+      "name": "index.html",
+      "description": "",
+      "x": 8,
+      "y": 288,
+      "_type": "File",
+      "type": "generic",
+      "definitions": []
+    },
+    {
+      "id": "id_10",
+      "name": "js",
+      "description": "",
+      "x": 8,
+      "y": 334,
+      "_type": "Directory",
+      "files": [
+        {
+          "id": "id_12",
+          "name": "commands.js",
+          "description": "",
+          "x": 188,
+          "y": 8,
+          "_type": "File",
+          "type": "generic",
+          "definitions": [
+            {
+              "id": "id_19",
+              "name": "NewClass",
+              "description": "",
+              "x": 8,
+              "y": 8,
+              "_type": "ClassDefinition",
+              "fields": [],
+              "methods": [
+                {
+                  "id": "id_22",
+                  "name": "newMethod",
+                  "description": "",
+                  "x": 10,
+                  "y": 10,
+                  "_type": "FunctionDefinition",
+                  "signature": "()"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "id_13",
+          "name": "i18n.js",
+          "description": "",
+          "x": 8,
+          "y": 147,
+          "_type": "File",
+          "type": "generic",
+          "definitions": [
+            {
+              "id": "id_20",
+              "name": "NewClass",
+              "description": "",
+              "x": 8,
+              "y": 8,
+              "_type": "ClassDefinition",
+              "fields": [
+                {
+                  "id": "id_21",
+                  "name": "newField",
+                  "description": "",
+                  "x": 10,
+                  "y": 10,
+                  "_type": "VariableDefinition",
+                  "variableType": "any"
+                }
+              ],
+              "methods": []
+            }
+          ]
+        },
+        {
+          "id": "id_14",
+          "name": "main.js",
+          "description": "",
+          "x": 309,
+          "y": 147,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        },
+        {
+          "id": "id_15",
+          "name": "model.js",
+          "description": "",
+          "x": 8,
+          "y": 286,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        },
+        {
+          "id": "id_16",
+          "name": "test.js",
+          "description": "",
+          "x": 188,
+          "y": 286,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        },
+        {
+          "id": "id_17",
+          "name": "view.js",
+          "description": "",
+          "x": 368,
+          "y": 286,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        },
+        {
+          "id": "id_11",
+          "name": "app.js",
+          "description": "",
+          "x": 8,
+          "y": 8,
+          "_type": "File",
+          "type": "generic",
+          "definitions": []
+        }
+      ]
+    }
+  ]
+}

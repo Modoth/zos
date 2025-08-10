@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-lang-key="title">Warcraft III Replay Viewer</title>
+    <script src="/cdn/cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="./main.css" />
+  </head>
+  <body>
+    <div class="app-container">
+      <div class="top-section">
+        <div class="top-section-header" id="topHeader"></div>
+        <div class="replay-viewer">
+          <canvas id="replayCanvas"></canvas>
+          <div id="resourceOverlay"></div>
+          <div id="chartOverlay">
+            <canvas id="statsChartCanvas"></canvas>
+          </div>
+          <div id="minimapSubtitle" class="minimap-subtitle"></div>
+          <div class="overlay hidden" id="loadingOverlay">
+            <span data-lang-key="loading"></span>
+          </div>
+          <div class="overlay hidden" id="errorOverlay">
+            <b data-lang-key="error_parsing"></b>
+            <p id="errorMessage"></p>
+          </div>
+        </div>
+        <div class="controls">
+          <input
+            type="range"
+            id="timeScrubber"
+            value="0"
+            min="0"
+            max="100"
+            disabled
+          />
+          <div class="playback-controls">
+            <button id="playPauseButton" disabled>▶</button>
+            <button id="speedButton" disabled>1x</button>
+            <div id="timeDisplay">00:00:00 / 00:00:00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="data-panels">
+        <aside class="panel info-panel" id="infoPanel">
+          <div id="infoPlaceholder" data-lang-key="open_file_prompt"></div>
+        </aside>
+        <div class="panel timeline-panel">
+          <h3 data-lang-key="timeline_title"></h3>
+          <div class="timeline-log" id="timelineLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./main.js" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+cd $(dirname "$0")
+export DOC_ROOT=$PWD/server
+(cd $DOC_ROOT && git add . && git commit -m "auto" ) || true
+git pull
+node $@

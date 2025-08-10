@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="initial-scale=1, viewport-fit=cover" />
+    <style>
+      html {
+        overflow-y: scroll;
+        &::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
+        }
+      }
+      /* html {
+        overflow: hidden;
+      } */
+      body {
+        padding: 10px;
+        box-sizing: border-box;
+      }
+      body.uninit > pre,
+      .hidden {
+        display: none !important;
+      }
+    </style>
+    <link
+      rel="stylesheet"
+      href="/cdn/cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.8.1/github-markdown.min.css"
+    />
+  </head>
+  <script type="module">
+    import { transformBlocks } from './transformers.js'
+    const reload = async () => {
+      if (!window.$file) {
+        return
+      }
+      const content = await window.$file.build({ target: 'md' })
+      document.body.innerHTML = content
+      document.body.classList.add('uninit')
+      setTimeout(async () => {
+        await transformBlocks({ reload })
+        // window.$window?.fitContents?.()
+      }, 0)
+    }
+    reload()
+  </script>
+
+  <body data-document class="markdown-body"></body>
+</html>

@@ -1,0 +1,954 @@
+<script>
+
+class HTMLClockElement extends HTMLElement {
+  static get nodeName() {
+    return 'h-clock'
+  }
+  static get timeAttrName() {
+    return 'time'
+  }
+  static get stateAttrName() {
+    return 'state'
+  }
+  static get handsAttrName() {
+    return 'hands'
+  }
+  static get observedAttributes() {
+    return [
+      HTMLClockElement.timeAttrName,
+      HTMLClockElement.handsAttrName,
+      HTMLClockElement.stateAttrName,
+    ]
+  }
+  constructor() {
+    super()
+    const shadow = this.attachShadow({ mode: 'closed' })
+    shadow.appendChild((()=>{
+      const style = document.createElement('style')
+      style.innerHTML = ":host {\n  display: block;\n}\n\n.clock-panel {\n  position: relative;\n  background-color: #fff2;\n  backdrop-filter: blur(5px);\n  width: 100%;\n  height: 100%;\n  border-radius: 100%;\n  box-shadow: -1px -1px 3px #fff3, 1px 1px 3px #0003, 0px 0px 1px #0003 inset,\n    -1px -1px 1px #fff3 inset;\n}\n\n.center {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  /* height: 15%;\n  width: 15%; */\n  min-width: 32px;\n  min-height: 32px;\n  transform: translate(-50%, -50%);\n  background-color: whitesmoke;\n  border-radius: 100%;\n  box-shadow: 1px 1px 2px #0008 inset, 1px 1px 1px #0002;\n}\n\n.center.enabled {\n  /* background-color: white; */\n}\n\n.hand {\n  position: absolute;\n  height: 6px;\n  left: 50%;\n  top: 50%;\n  display: flex;\n}\n\n.hand > * {\n  flex: 1;\n  background-color: #888;\n  border-radius: 5px;\n}\n\n.hand > *:first-child {\n  opacity: 0;\n}\n\n.hour-hand.hand {\n  width: 40%;\n}\n\n.minute-hand.hand {\n  width: 50%;\n}\n\n.second-hand.hand {\n  width: 80%;\n}\n\n.minute-hand.hand > * {\n  margin-top: 0.5px;\n  margin-bottom: 0.5px;\n}\n\n.second-hand.hand > * {\n  margin-top: 1.5px;\n  margin-bottom: 1.5px;\n}\n"
+      return style
+    })())
+    const view = (()=>{
+      const root = document.createElement('div')
+      // const shadow = root.attachShadow({mode:"closed"})
+      root.innerHTML = "<div class=\"clock-panel\">\n  <div class=\"hour-hand hand\"><span></span><span></span></div>\n  <div class=\"minute-hand hand\"><span></span><span></span></div>\n  <div class=\"second-hand hand\"><span></span><span></span></div>\n  <div class=\"center\"></div>\n</div>\n"
+      return root.children.length === 1 ? root.children[0] : Array.from(root.children)
+    })()
+    shadow.appendChild(view)
+    /**@type HTMLElement */
+    this.hourHand_ = shadow.querySelector('.hour-hand')
+    /**@type HTMLElement */
+    this.minuteHand_ = shadow.querySelector('.minute-hand')
+    /**@type HTMLElement */
+    this.secondHand_ = shadow.querySelector('.second-hand')
+    /**@type HTMLElement */
+    this.center_ = shadow.querySelector('.center')
+    this.center_.onclick = (ev) => {
+      ev.stopPropagation()
+      this.onstateclick && this.onstateclick(ev)
+    }
+    this.updateTime_(this.getAttribute(HTMLClockElement.timeAttrName))
+    this.updateHandsVisibility_(
+      this.getAttribute(HTMLClockElement.handsAttrName)
+    )
+  }
+
+  updateState_(state) {
+    this.state_ = state
+    if (this.state_) {
+      this.center_.classList.add('enabled')
+    } else {
+      this.center_.classList.remove('enabled')
+    }
+  }
+
+  getHandTransform(value, total) {
+    return `translate(-50%, -50%) rotate(${
+      -90 + Math.floor((360 * value) / total)
+    }deg)`
+  }
+
+  updateTime_(/**@type string */ timeStr) {
+    let hours = 0
+    let minute = 0
+    let second = 0
+    if (timeStr) {
+      const tokens = timeStr.split(':')
+      second = parseInt(tokens[2]) || 0
+      minute = parseInt(tokens[1]) || 0 + second / 60
+      hours = parseInt(tokens[0]) || 0 + minute / 60
+    }
+    this.hourHand_.style.transform = this.getHandTransform(hours, 12)
+    this.minuteHand_.style.transform = this.getHandTransform(minute, 60)
+    this.secondHand_.style.transform = this.getHandTransform(second, 60)
+  }
+
+  updateHandsVisibility_(hands) {
+    let showHours = true
+    let showMinutes = true
+    let showSeconds = true
+    if (hands) {
+      const handsSet = new Set(hands)
+      showHours = handsSet.has('H')
+      showMinutes = handsSet.has('M')
+      showSeconds = handsSet.has('S')
+    }
+    this.hourHand_.style.opacity = showHours ? 1 : 0
+    this.minuteHand_.style.opacity = showMinutes ? 1 : 0
+    this.secondHand_.style.opacity = showSeconds ? 1 : 0
+  }
+
+  attributeChangedCallback(name, _, newValue) {
+    switch (name) {
+      case HTMLClockElement.timeAttrName:
+        this.updateTime_(newValue)
+        break
+      case HTMLClockElement.handsAttrName:
+        this.updateHandsVisibility_(newValue)
+        break
+      case HTMLClockElement.stateAttrName:
+        this.updateState_(newValue === 'true')
+        break
+    }
+  }
+}
+
+customElements.define(HTMLClockElement.nodeName, HTMLClockElement)
+
+
+class Modal {
+  constructor() {
+    this.container_ = document.body
+  }
+
+  showModal(msg, onclose, input = null) {
+    let panel = document.createElement('div')
+    panel.className = 'modal-panel'
+    let closeModal = (ok) => {
+      this.container_.removeChild(panel)
+      onclose(ok)
+    }
+    panel.onclick = () => closeModal(false)
+    let div = document.createElement('div')
+    div.onclick = (ev) => ev.stopPropagation()
+    let title = document.createElement('h1')
+    title.innerText = msg
+    let btnGroups = document.createElement('div')
+    btnGroups.classList.add('btn-groups')
+    let btnOk = document.createElement('input')
+    btnOk.type = 'button'
+    btnOk.value = '确定'
+    btnOk.onclick = () => closeModal(true)
+    let btnCancle = document.createElement('input')
+    btnCancle.type = 'button'
+    btnCancle.value = '取消'
+    btnCancle.onclick = () => closeModal(false)
+    div.appendChild(title)
+    if (input) {
+      div.appendChild(input)
+      div.addEventListener('keydown', (k) => {
+        if (k && k.key === 'Enter') {
+          k.stopPropagation()
+          closeModal(true)
+          return
+        }
+        if (k && k.key === 'Escape') {
+          k.stopPropagation()
+          closeModal(false)
+          return
+        }
+      })
+    }
+    div.appendChild(btnGroups)
+    btnGroups.appendChild(btnOk)
+    btnGroups.appendChild(btnCancle)
+    panel.appendChild(div)
+    this.container_.appendChild(panel)
+    let focusEle = input || btnOk || btnCancle
+    focusEle.focus()
+  }
+
+  prompt(/**@type string */ msg, /**@type any */ defValue = null, opt) {
+    return new Promise((resolve) => {
+      let txbInput = document.createElement('input')
+      txbInput.type = 'input'
+      txbInput.value = defValue
+      if (opt) {
+        txbInput.type = opt.type
+        txbInput.max = opt.max
+        txbInput.min = opt.min
+        txbInput.step = opt.step
+      }
+      ;[('autocomplete', 'autocorrect', 'autocapitalize')].forEach((prop) =>
+        txbInput.setAttribute(prop, 'off')
+      )
+      ;['spellcheck'].forEach((prop) => txbInput.setAttribute(prop, 'false'))
+      this.showModal(
+        msg,
+        (ok) => {
+          if (ok) {
+            resolve(txbInput.value)
+          } else {
+            resolve(null)
+          }
+        },
+        txbInput
+      )
+    })
+  }
+
+  confirm(/**@type string */ msg) {
+    return new Promise((resolve) => {
+      this.showModal(msg, (ok) => resolve(!!ok))
+    })
+  }
+
+  popup(/**@type HTMLElement */ ele, callback = null, showClose = true) {
+    return new Promise((resolve) => {
+      let panel = document.createElement('div')
+      panel.className = 'popup-panel'
+      let closeModal = (ok) => {
+        try {
+          this.container_.removeChild(panel)
+        } catch {}
+        resolve(ok)
+      }
+      if (showClose) {
+        let btnClose = document.createElement('span')
+        // btnClose.innerText = '×';
+        btnClose.classList.add('close')
+        btnClose.onclick = () => closeModal(false)
+        panel.appendChild(btnClose)
+      }
+      panel.appendChild(ele)
+      this.container_.appendChild(panel)
+      if (callback) {
+        callback(closeModal)
+      }
+    })
+  }
+
+  toast(msg, timeout = 1000) {
+    return new Promise((resolve) => {
+      let panel = document.createElement('div')
+      panel.className = 'toast-panel'
+      let div = document.createElement('div')
+      panel.appendChild(div)
+      let span = document.createElement('span')
+      span.innerText = msg
+      div.appendChild(span)
+      this.container_.appendChild(panel)
+      setTimeout(() => {
+        this.container_.removeChild(panel)
+        resolve()
+      }, timeout)
+    })
+  }
+}
+
+const ClockStatus = {
+  Stop: 0,
+  Runing: 1,
+  Pause: 2,
+}
+
+class Clock {
+  constructor(tps = 1) {
+    this.now_ = -1
+    this.interval_ = 0
+    this.tps_ = Math.min(1000, tps)
+  }
+  get now() {
+    return this.now_
+  }
+  onTick_() {
+    this.tick_++
+    this.now_ = Date.now - this.start_
+    let task = this.tasks_[0]
+    while (task && task.raiseTick <= this.tick_) {
+      task.resolve()
+      this.tasks_.shift()
+      task = this.tasks_[0]
+    }
+  }
+  start() {
+    this.tick_ = 0
+    this.now_ = 0
+    this.start_ = Date.now
+    this.tasks_ = []
+    this.resume()
+  }
+  pause() {
+    clearInterval(this.interval_)
+    this.status = ClockStatus.Stop
+  }
+  resume() {
+    this.interval_ = setInterval(this.onTick_.bind(this), 1000 / this.tps_)
+    this.status = ClockStatus.Runing
+  }
+  stop() {
+    this.pause()
+    this.status = ClockStatus.Stop
+  }
+
+  get tick() {
+    return this.tick_
+  }
+
+  wait(tick = 0) {
+    return new Promise((resolve) => {
+      const raiseTick = this.tick_ + tick
+      const newTask = { raiseTick, resolve }
+      const beforeIdx = this.tasks_.findIndex((t) => t.raiseTick > raiseTick)
+      if (beforeIdx === -1) {
+        this.tasks_.push(newTask)
+      } else {
+        this.tasks_.splice(beforeIdx - 1, 0, newTask)
+      }
+    })
+  }
+}
+
+/**@typedef { 'none' | 'tomato' | 'short-break' | 'long-break' } TomatoType */
+/**@typedef { 'none' | 'runing' | 'finished' | 'cancled' } TomatoStatus */
+
+class Tomato {
+  constructor(/**@type TomatoType */ type, /**@type number */ length) {
+    this.type_ = type
+    /**@type TomatoStatus */
+    this.status_ = 'none'
+    this.startTime = 0
+    this.finishTime = 0
+    this.toFinishTime_ = Infinity
+    this.remain_ = length
+    this.clock_ = new Clock(1)
+    this.canclingTask_ = null
+  }
+
+  pause() {
+    this.clock_.pause()
+  }
+
+  resume() {
+    this.clock_.resume()
+  }
+
+  async cancle() {
+    if (this.status_ !== 'runing') {
+      return
+    }
+    if (this.canclingTask_) {
+      return this.canclingTask_
+    }
+    this.status_ = 'cancled'
+    this.finishTime = Date.now()
+  }
+
+  async start(ontick) {
+    this.clock_.start()
+    this.status_ = 'runing'
+    this.startTime = Date.now()
+    const startTick = this.clock_.tick_
+    const finishTick = startTick + this.remain_
+    while (this.status_ === 'runing') {
+      this.remain_ = Math.max(0, finishTick - this.clock_.tick_)
+      if (this.remain_ === 0) {
+        this.status_ = 'finished'
+        this.finishTime = Date.now()
+      }
+      ontick && ontick()
+      await this.clock_.wait(1)
+    }
+    this.clock_.stop()
+  }
+
+  get status() {
+    return this.status_
+  }
+
+  get remain() {
+    return this.remain_
+  }
+
+  get type() {
+    return this.type_
+  }
+}
+
+
+class HTMLTagsElement extends HTMLElement {
+  static get nodeName() {
+    return 'h-tags'
+  }
+  static get tagsAttrName() {
+    return 'tags'
+  }
+  static get valueAttrName() {
+    return 'value'
+  }
+  static get observedAttributes() {
+    return [HTMLTagsElement.tagsAttrName, HTMLTagsElement.valueAttrName]
+  }
+  constructor() {
+    super()
+    const shadow = this.attachShadow({ mode: 'closed' })
+    shadow.appendChild((()=>{
+      const style = document.createElement('style')
+      style.innerHTML = ":host {\n  display: block;\n}\n\n.tags {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: center;\n}\n\n.tag {\n  margin: 5px;\n  border-radius: 4px;\n  min-width: 36px;\n  min-height: 36px;\n  /* box-shadow: 1px 1px 1px #0008; */\n}\n\n.tag.selected {\n  box-shadow: 1px 1px 3px #0008;\n}\n\n.value,\n.btn {\n  display: none;\n}\n"
+      return style
+    })())
+    const view = (()=>{
+      const root = document.createElement('div')
+      // const shadow = root.attachShadow({mode:"closed"})
+      root.innerHTML = "<div>\n  <div class=\"value\"></div>\n  <div class=\"tags\">tag-list</div>\n  <div class=\"btn-add btn\">+</div>\n  <div class=\"btn-edit btn\">-</div>\n</div>\n"
+      return root.children.length === 1 ? root.children[0] : Array.from(root.children)
+    })()
+    shadow.appendChild(view)
+    this.shadow_ = shadow
+    /**@type Map<string, HTMLElement> */
+    this.tagsDict = new Map()
+    /**@type HTMLElement */
+    this.tagsList_ = shadow.querySelector('.tags')
+    this.updateTags_(this.getAttribute(HTMLTagsElement.tagsAttrName))
+    this.valueElement_ = shadow.querySelector('.value')
+    // /**@type HTMLElement */
+    // this.minuteHand_ = shadow.querySelector('.minute-hand')
+    // /**@type HTMLElement */
+    // this.secondHand_ = shadow.querySelector('.second-hand')
+    // this.updateTime_(this.getAttribute(HTMLTagsElement.tagsAttrName))
+    // this.updateHandsVisibility_(
+    //   this.getAttribute(HTMLTagsElement.valueAttrName)
+    // )
+  }
+
+  selectTag_(e) {}
+
+  updateTags_(/**@type string */ tagStr) {
+    this.tagsList_.innerHTML = ''
+    this.tagsDict = new Map()
+    if (!tagStr) {
+      return
+    }
+    const tags = new Set(
+      tagStr
+        .split(' ')
+        .map((t) => t.trim())
+        .filter((t) => t)
+    )
+    for (const tag of tags) {
+      const e = document.createElement('div')
+      e.classList.add('tag')
+      e.style.backgroundColor = tag
+      e.onclick = (ev) => {
+        ev.stopPropagation()
+        this.setAttribute(HTMLTagsElement.valueAttrName, tag)
+        if (this.onchange) {
+          this.onchange(new CustomEvent('change'))
+        }
+      }
+      this.tagsDict.set(tag, e)
+      this.tagsList_.appendChild(e)
+    }
+    this.updateValue_(this.value_)
+  }
+
+  updateValue_(/**@type string */ value) {
+    if (this.tagsDict.has(this.value_)) {
+      this.tagsDict.get(this.value_).classList.remove('selected')
+    }
+    value = value && value.trim()
+    this.value_ = value
+    this.valueElement_.innerText = value
+    if (this.tagsDict.has(this.value_)) {
+      this.tagsDict.get(this.value_).classList.add('selected')
+    }
+  }
+
+  attributeChangedCallback(name, _, newValue) {
+    switch (name) {
+      case HTMLTagsElement.tagsAttrName:
+        this.updateTags_(newValue)
+        break
+      case HTMLTagsElement.valueAttrName:
+        this.updateValue_(newValue)
+        break
+    }
+  }
+}
+
+customElements.define(HTMLTagsElement.nodeName, HTMLTagsElement)
+
+
+class TomatoEntity {
+  constructor(
+    /**@type number */ start,
+    /**@type number */ end,
+    /**@type string */ tag
+  ) {
+    this.start = start
+    this.end = end
+    this.tag = tag
+  }
+}
+
+class App {
+  view() {
+    /**@type {  } */
+    this.components
+    return [
+      ['clock', 'tags', 'tagsPopup', 'statistaicPanel', 'msg'],
+      (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = "#app {\n  display: flex;\n  flex-direction: column;\n}\n\n@media (orientation: landscape) {\n  #app {\n    flex-direction: row;\n  }\n  #msg {\n    transform: rotate(-90deg);\n  }\n\n  #statistaicPanel {\n    width: 3em;\n  }\n}\n\n#clock {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  transform: translate(-50%, -50%);\n  width: 75vmin;\n  height: 75vmin;\n}\n\n.clock-panel {\n  flex: 4;\n  position: relative;\n  background-color: #fffc;\n}\n\n#statistaicPanel {\n  box-shadow: 0 -3px 5px #0004;\n  color: #666;\n  flex: 1;\n  font-size: large;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-shadow: 1px 1px 3px #fff8;\n  transition: flex 0.25s ease-in-out;\n  text-align: center;\n}\n\n#msg {\n  white-space: pre;\n}\n\n#statistaicPanel.open {\n  flex: 6;\n}\n\n.popup {\n  background-color: #0002;\n  position: fixed;\n  width: 100%;\n  height: 100%;\n}\n\n#tags {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  transform: translate(-50%, -50%);\n  background: white;\n  padding: 10px;\n  border-radius: 10px;\n  min-width: 20vw;\n  max-width: 80vw;\n  max-height: 80vh;\n  box-sizing: border-box;\n  box-shadow: 1px 1px 3px#0008;\n}\n\n.hidden {\n  display: none !important;\n}\n"
+      return style
+    })(),
+      (()=>{
+      const root = document.createElement('div')
+      // const shadow = root.attachShadow({mode:"closed"})
+      root.innerHTML = "<div class=\"clock-panel\">\n  <h-clock hands=\"MS\" id=\"clock\"></h-clock>\n</div>\n<div id=\"tagsPopup\" class=\"popup hidden\">\n  <h-tags id=\"tags\"></h-tags>\n</div>\n"
+      return root.children.length === 1 ? root.children[0] : Array.from(root.children)
+    })(),
+      (()=>{
+      const root = document.createElement('div')
+      // const shadow = root.attachShadow({mode:"closed"})
+      root.innerHTML = "<div id=\"statistaicPanel\">\n  <div id=\"msg\"></div>\n</div>\n"
+      return root.children.length === 1 ? root.children[0] : Array.from(root.children)
+    })(),
+      (()=>{
+      const style = document.createElement('style')
+      style.innerHTML = "#statistaicPanel {\n  box-shadow: 0 -3px 5px #0004;\n  transition: flex 0.25s ease-in-out;\n}\n\n@media (orientation: landscape) {\n  #statistaicPanel {\n    box-shadow: -3px 0 5px #0004;\n  }\n}\n"
+      return style
+    })(),
+    ]
+  }
+
+  async toogleClock_(/**@type MouseEvent */ ev) {
+    ev.stopPropagation()
+    if (this.currentTomato_.status === 'runing') {
+      await this.currentTomato_.cancle()
+      this.components.clock.setAttribute(HTMLClockElement.stateAttrName, false)
+      if (this.currentTomato_.type === 'tomato') {
+        this.currentTomato_ = new Tomato('none')
+        return
+      }
+    }
+    await this.loopTomatos()
+  }
+
+  async getTag(tag) {
+    return new Promise((resolve) => {
+      /**@type {{tagsPanel:HTMLElement}} */
+      const { tagsPopup, tags } = this.components
+      tagsPopup.onclick = (ev) => {
+        ev.stopPropagation()
+        tagsPopup.classList.add('hidden')
+        tagsPopup.onclick = null
+        resolve()
+      }
+      tags.onchange = () => {
+        tagsPopup.classList.add('hidden')
+        tagsPopup.onclick = null
+        resolve(tags.getAttribute(HTMLTagsElement.valueAttrName))
+      }
+      tags.setAttribute(HTMLTagsElement.valueAttrName, tag)
+      tagsPopup.classList.remove('hidden')
+    })
+  }
+
+  async modifyTag() {
+    const tag = await this.getTag(this.currentTag)
+    if (tag === undefined) {
+      return false
+    }
+    this.currentTag = tag
+    return true
+  }
+
+  async loopTomatos() {
+    while (true) {
+      /**@type { Tomato } */
+      const currentTomato = this.getNextTomato_(this.currentTomato_)
+      this.currentTomato_ = currentTomato
+      this.components.clock.setAttribute(HTMLClockElement.stateAttrName, true)
+      await currentTomato.start(this.updateClockView_.bind(this))
+      if (currentTomato.status !== 'finished') {
+        break
+      }
+      if (this.currentTomato_ === currentTomato) {
+        this.components.clock.setAttribute(
+          HTMLClockElement.stateAttrName,
+          false
+        )
+      }
+      if (!(await this.modifyTag())) {
+        currentTomato.finishTime = Date.now()
+        break
+      }
+      currentTomato.finishTime = Date.now()
+      this.addTomato_(
+        new TomatoEntity(
+          currentTomato.startTime,
+          currentTomato.finishTime,
+          this.currentTag
+        )
+      )
+    }
+  }
+
+  updateClockView_() {
+    const remainSeconds = this.currentTomato_.remain || 0
+    const remainStr = `00:${Math.floor(remainSeconds / 60)
+      .toString()
+      .padStart(2, '0')}:${Math.floor(remainSeconds % 60)
+      .toString()
+      .padStart(2, '0')}`
+    this.components.clock.setAttribute(HTMLClockElement.timeAttrName, remainStr)
+    this.showMessage_(
+      `${
+        this.tomatoDisplayNames_.get(this.currentTomato_.type) || '番茄'
+      } ${remainStr}`
+    )
+  }
+
+  getNextTomato_(/**@type Tomato */ current) {
+    const type = current.type === 'tomato' ? 'short-break' : 'tomato'
+    const length = this.tomatoLengths_.get(type)
+    return new Tomato(type, length)
+  }
+
+  getTomatos_() {
+    const jsonStr = this.storage.getItem('tomatos')
+    if (!jsonStr) {
+      return []
+    }
+    try {
+      return JSON.parse(jsonStr)
+    } catch {
+      return []
+    }
+  }
+
+  addTomato_(/**@type TomatoEntity */ tomato) {
+    this.tomatos_.push(tomato)
+    if (this.tomatos_.length > this.maxTomatoLength) {
+      this.tomatos_.shift()
+    }
+    this.storage.setItem('tomatos', JSON.stringify(this.tomatos_))
+  }
+
+  get currentTag() {
+    return this.currentTag_
+  }
+
+  set currentTag(value) {
+    this.currentTag_ = value
+    this.components.root.style.backgroundColor = value
+  }
+
+  showMessage_(msg) {
+    this.components.msg.innerText = msg || ''
+  }
+
+  pause() {
+    if (this.currentTomato_.status !== 'runing') {
+      return
+    }
+    this.currentTomato_.pause()
+  }
+
+  resume() {
+    if (this.currentTomato_.type === 'none') {
+      this.loopTomatos()
+      return
+    }
+    if (this.currentTomato_.status !== 'runing') {
+      return
+    }
+    this.currentTomato_.resume()
+  }
+
+  start() {
+    this.maxTomatoLength = 10000
+    this.components.clock.onstateclick = this.toogleClock_.bind(this)
+    /**@type TomatoEntity[] */
+    this.tomatos_ = this.getTomatos_()
+    this.tags_ = [
+      '#cccc99c0',
+      '#99cc66c0',
+      '#ccccffc0',
+      '#ffccccc0',
+      '#ccccccc0',
+      '#99ccccc0',
+      '#ffffccc0',
+      '#e9ae6ac0',
+      '#cc9999c0',
+    ]
+    this.currentTag = this.tags_[0]
+    this.components.tags.setAttribute(
+      HTMLTagsElement.tagsAttrName,
+      this.tags_.join(' ')
+    )
+    this.components.root.onclick = () => {
+      this.components.statistaicPanel.classList.remove('open')
+      this.modifyTag()
+    }
+    // this.components.statistaicPanel.onclick = (ev) => {
+    //   ev.stopPropagation()
+    //   this.components.statistaicPanel.classList.toggle('open')
+    // }
+    this.modal_ = new Modal()
+    /**@type Map<TomatoType, string> */
+    this.tomatoDisplayNames_ = new Map([
+      ['tomato', '番茄'],
+      ['short-break', '休息'],
+      ['long-break', '休息'],
+    ])
+    /**@type Map<TomatoType, number> */
+    this.tomatoLengths_ = new Map([
+      ['tomato', 60 * 25],
+      ['short-break', 60 * 5],
+      ['long-break', 60 * 15],
+    ])
+    this.currentTomato_ = new Tomato('none')
+    this.defaultMsg_ = '番茄 00:00:00'
+    this.showMessage_(this.defaultMsg_)
+  }
+}
+</script>
+<html>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, maximum-scale=1.0,user-scalable=no, initial-scale=1"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="transparent" />
+  <script>
+
+class AppBase {
+  async init(/**@type HTMLElement */ root, data) {
+    this.storage = this.initStorage_()
+    this.root = root
+    this.data = await this.validateData(data)
+    await this.initComponents(this.root)
+    this.components = { root }
+    const componentNames = []
+    const append = (item) => {
+      if (item instanceof Array) {
+        for (const element of item) {
+          append(element)
+        }
+      } else if (item instanceof HTMLElement) {
+        this.root.appendChild(item)
+      } else if (typeof item === 'string') {
+        componentNames.push(item)
+      } else {
+        console.log(item)
+      }
+    }
+    let view = this.view(this.root)
+    append(view)
+    componentNames.forEach(
+      (item) =>
+        (this.components[this.getElementName(item)] = document.getElementById(
+          item
+        ))
+    )
+    await this.start(this.data)
+  }
+
+  initStorage_() {
+    if (window.$storage) {
+      return window.$storage
+    }
+    try {
+      const s = window.localStorage
+      return s
+    } catch {
+      return {
+        getItem: () => '',
+        setItem: () => true,
+      }
+    }
+  }
+
+  getElementName(id) {
+    return id.replace(/-(.)/g, (_, g) => g.toUpperCase())
+  }
+
+  async validateData(data) {
+    return data
+  }
+
+  async initComponents() {}
+
+  view() {}
+
+  async start() {
+    console.log('start')
+  }
+
+  async pause() {
+    console.log('pause')
+  }
+
+  async resume() {
+    console.log('pause')
+  }
+
+  async stop() {
+    console.log('stop')
+  }
+}
+
+
+window.onload = async () => {
+  let app = new AppBase()
+  if (App) {
+    let base = app
+    app = new App()
+    let current = app
+    while (current.__proto__ && current.__proto__ != Object.prototype) {
+      current = current.__proto__
+    }
+    current.__proto__ = base
+  }
+  window.app = app
+  await app.init(window.document.getElementById('app'), window.appData)
+}
+
+</script>
+  <style>
+.toast-panel,
+.modal-panel,
+.popup-panel {
+  position: fixed;
+  display: flex;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 999;
+  padding: 10px;
+}
+
+.toast-panel {
+  flex-direction: column-reverse;
+  pointer-events: none;
+}
+
+.popup-panel {
+  padding: 0;
+  background: #00000080;
+}
+
+.popup-panel > * {
+  flex: 1;
+}
+
+.modal-panel {
+  background-color: #00000080;
+}
+
+.toast-panel > div {
+  background-color: #00000080;
+  margin: 20px auto;
+  padding: 2px 5px;
+  border-radius: 0.25em;
+}
+
+.toast-panel > div > span {
+  font-size: 1.25em;
+  color: white;
+}
+
+.modal-panel > div {
+  background-color: white;
+  border-radius: 8px;
+  width: 80%;
+  margin: auto;
+  padding: 10px 20px;
+  border: #c0c0c0 solid 1px;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-panel > div > h1 {
+  font-size: 1.25em;
+  margin-block-start: 0.33em;
+}
+
+.modal-panel > div > input[type='input'] {
+  background: #fff;
+  /* flex: 1; */
+  height: 3em;
+  font-size: 1em;
+  /* padding: 5px; */
+  margin: 5px 10px;
+  border: #c0c0c0 solid 1px;
+  border-radius: 8px;
+  outline: 0 !important;
+  color: -internal-light-dark-color(black, white);
+  background-color: -internal-light-dark-color(white, black);
+}
+
+.btn-groups {
+  display: flex;
+  margin: 0 auto;
+  flex-direction: row-reverse;
+}
+
+.btn-groups > input[type='button'] {
+  font-size: 1.05em;
+  border-radius: 8px;
+  margin: 8px;
+  padding: 2px 8px;
+  flex: 1;
+}
+
+.close {
+  --box-size: 36px;
+  --size: 32px;
+  --half-size: 20px;
+  position: absolute;
+  width: var(--box-size);
+  height: var(--box-size);
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  padding: 2px;
+  background: #00000080;
+  border-radius: var(--size);
+}
+
+.close:before,
+.close:after {
+  position: absolute;
+  left: var(--half-size);
+  content: ' ';
+  height: var(--size);
+  width: 2px;
+  top: 4px;
+  background: white;
+}
+.close:before {
+  transform: rotate(45deg);
+}
+.close:after {
+  transform: rotate(-45deg);
+}
+
+</style>
+  <style>
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+</style>
+  <style rel="stylesheet" id="styleFont"></style>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

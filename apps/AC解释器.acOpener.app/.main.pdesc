@@ -1,0 +1,110 @@
+this is a interpreter of a tiny language: ac
+when start, it load source code from $file.read as string, if content is empty, ceate new one
+if the ending lines of source code is startsWith '//!', extract those comments from the source code and cancat the data of an int array
+then it provide a editor to edit sourcecode and an editor to edit the data.
+when save, put the data again into the sourcecode as comments at the ends.
+
+and can also execute the source code with the data, and return a buffer, and display it
+
+the ac  is part of c, and a minimal language to suport the following feature
+
+the source file if a js string
+source file contain struct and function definitions, top definitions do not need orders, so it's no need for declarations
+inside function, it support if, for , while, break and continue and assign statement, and vairable definition
+as for expressions
+it has one primary data type:int, with arithemic operations, bool operations and pointer operation and bits operations
+it support inc and dec expression and statement '++' and '--'
+it also support dynamic array and function pointer, pointer to function can call like a nomal function
+
+the interpreter provide serval builtin function
+sizeof(Type) , sizeof(var) function to support both return bytes of a Type, of Type of a var
+alloc(count) alloc amount of memory and return the begin address
+free(addr) to free memory
+getInt to get a int from the in stream, and putInt write a int to the out stream, those streams are create by the intepreter, in stream  come from the data buffer the ui created, out stream will save to another buffer
+support array syntax include array variable create, array literal, array element access
+support '->' syntax suger to access member of a pointer
+implement interpreter stack to support Stack variable addresses
+
+add config on ui to set memory size and stack size of interpreter
+
+make the ui like vs code with two editor and a output console, and use light theme
+
+add test to main feature of ac language, for example: struct, array, function, alloc and free, putInt and getInt
+
+
+# fix logs
+fix:
+Unexpected token in expression: STRUCT
+
+fix:
+Parse Error: Expected IDENTIFIER, got { ('{')
+
+modify:
+change to light theme
+in the default source code and data,
+add test to main feature of ac language, for example: struct, array, function, alloc and free, putInt and getInt
+
+fix:
+Unexpected token in expression: STRUCT
+
+fix:
+Type 'int' has no member 'id'
+
+fix:
+Expression is not a valid l-value: BinaryOp
+
+fix:
+in default source code, array_size is set to 0 when for loop executing
+
+modify: 
+add support break, and continue.
+append test code on break and continue to the default source code
+append a quicksort function and test some data to the default source code
+
+add support to array literal and declarations, for example 'int a[] = {1,2,3}'
+
+change keyword typeof to sizeof, in both ac implement and sourcecodes
+
+add sizeof to support array variable
+
+add   bits operations to int
+add support dynamic array and function pointer, pointer to function can call like a nomal function
+
+fix
+Unknown binary operator: =
+
+fix
+the output of execute default source code is empty array
+
+add support to array definition with size, for example 'int arr[size]'
+
+add support to support inc and dec expression and statement '++' and '--'
+
+change ACInterpreter.run to a async function, and receive a optional memoryAccess async callback, after a int value is read, or write , call and wait the async callback and then continue execution.
+use this callback to render a visual memory grid to the ui, when reading, blink the memory position with a blue light for once, when writing, blink with red light. do not display the whole memory, display serval memory views, merge the views if the connect to another with little gap, for example, gap less than 16 bytes. dynamicly add memory position accessed to the views
+
+add a config on ui to set the the delay             
+```js
+return new Promise(resolve => setTimeout(resolve, 15)); 
+```
+ in function  async memoryAccess({ address, value, type }) in app.js
+
+beyond current auto address memory view, add a add memory view button to support any numbers of user selected range memory view, those views also support different type of display type, the default is grid memory view used currently, and also support other display types, like pie view, bar chart view, frequency histogram view and list points view
+
+foreach view, add it's delay, wait them concurrently
+foreach view, add two switches to enable watch memory write and memory read
+
+add a global pause button to pause /resume execution, and a stop button to stop execution.
+
+for each view, add a run to next memory access switch, when enabled, will pause execution when memory access event triggered on this view.
+
+for memory grid view, when pause execution, add support to edit the value in the memory.
+
+fix
+ Cannot set properties of null (setting 'innerHTML')
+    at Object.resetMemoryView (app.js:94:57)
+    at Object.runInterpreter (app.js:160:18)
+    at execute (app.js:83:41)
+    at menuExecutions.<computed> [as run.ac] (<anonymous>:90:27)
+    at <anonymous>:124:33
+
