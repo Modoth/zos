@@ -205,10 +205,7 @@ export class App {
 
     // Make sure to remove old listener to avoid memory leaks and multiple triggers
     if (this._librarySelectionHandler) {
-      this.libraryListEl.removeEventListener(
-        'click',
-        this._librarySelectionHandler,
-      )
+      this.libraryListEl.removeEventListener('click', this._librarySelectionHandler)
     }
 
     this._librarySelectionHandler = async (e) => {
@@ -297,7 +294,6 @@ export class App {
       id: data.libraryId,
       name: loadedLibraryData.name,
       locales: loadedLibraryData.locales,
-      reader: loadedLibraryData.reader,
       world: data.world,
       items: data.items,
       characters: data.characters,
@@ -339,7 +335,6 @@ export class App {
     this.appContainer.classList.remove('hidden')
 
     this.setupStaticUI(libraryData)
-    this.readerConfig = libraryData.reader
     this._commonGameSetup()
 
     this.engine = new GameEngine(libraryData)
@@ -420,22 +415,8 @@ export class App {
       // Reset iframe
       this.bookReaderIframe.src = 'about:blank'
       delete this.bookReaderIframe.srcdoc
-      if (book.meta.id) {
-        let id = book.meta.id
-        if (this.readerConfig) {
-          try {
-            const ids = JSON.parse(id)
-            if (typeof ids[ids.length - 1] !== 'object') {
-              ids.push({})
-            }
-            const cfg = ids[ids.length - 1]
-            cfg.args = cfg.args ?? {}
-            cfg.args.themes = this.readerConfig.themes
-            id = JSON.stringify(ids)
-          } catch {}
-        }
-        this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
-      } else if (book.meta && book.meta.url) {
+
+      if (book.meta && book.meta.url) {
         this.bookReaderIframe.src = book.meta.url
       } else if (book.meta.content) {
         this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
@@ -452,7 +433,7 @@ export class App {
         this.bookReaderOverlay.classList.add('hidden')
         // Reset iframe to stop any loading/scripts
         this.bookReaderIframe.src = 'about:blank'
-        delete this.bookReaderIframe.srcdoc
+        this.bookReaderIframe.srcdoc = ''
         this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
       }
 
@@ -605,106 +586,94 @@ export class App {
 
     this.locationPositions.clear();
 
-    // 1. Graph Representation
-    const nodes = world.map((loc) => ({
+    const nodes = world.map(loc => ({
       id: loc.id,
-      loc,
-      neighbors: [],
+      loc: loc,
+      x: Math.random() * 1000 - 500, // Random initial positions
+      y: Math.random() * 1000 - 500,
+      vx: 0,
+      vy: 0,
     }));
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const nodeMap = new Map(nodes.map(n => [n.id, n]));
 
-    nodes.forEach((node) => {
-        const neighborIds = (node.loc.neighbors || []).map(n => n.id);
-        neighborIds.forEach(neighborId => {
-            if (nodeMap.has(neighborId)) {
-                node.neighbors.push(nodeMap.get(neighborId));
+    // --- Simulation Constants ---
+    const iterations = 300;
+    const kRepel = 250000; // Repulsion strength
+    const kAttract = 0.05;  // Attraction strength (spring constant)
+    const idealDist = 250;  // Ideal distance for springs
+    const damping = 0.85;   // Slows down movement over time
+
+    // --- Simulation Loop ---
+    for (let i = 0; i < iterations; i++) {
+        nodes.forEach(n => { n.fx = 0; n.fy = 0; });
+
+        // 1. Calculate Repulsive Forces (Coulomb's Law)
+        for (let j = 0; j < nodes.length; j++) {
+            for (let k = j + 1; k < nodes.length; k++) {
+                const nodeA = nodes[j];
+                const nodeB = nodes[k];
+                const dx = nodeA.x - nodeB.x;
+                const dy = nodeA.y - nodeB.y;
+                let distSq = dx * dx + dy * dy;
+                if (distSq < 1) distSq = 1;
+                const dist = Math.sqrt(distSq);
+
+                const force = kRepel / distSq;
+                const fx = (dx / dist) * force;
+                const fy = (dy / dist) * force;
+
+                nodeA.fx += fx;
+                nodeA.fy += fy;
+                nodeB.fx -= fx;
+                nodeB.fy -= fy;
             }
-        });
-    });
-
-    if (nodes.length === 0) return;
-
-    // 2. Find Main Road (Spine)
-    const mainRoad = [];
-    const mainRoadIds = new Set();
-
-    let startNode = nodes.reduce((maxNode, curNode) => 
-        curNode.neighbors.length > (maxNode ? maxNode.neighbors.length : -1) ? curNode : maxNode, 
-        null
-    );
-
-    if (!startNode) {
-        if (nodes.length > 0) {
-            this.locationPositions.set(nodes[0].id, { x: 0, y: 0 });
         }
-        return;
-    }
 
-    mainRoad.push(startNode);
-    mainRoadIds.add(startNode.id);
+        // 2. Calculate Attractive Forces (Hooke's Law)
+        for (const nodeA of nodes) {
+            (nodeA.loc.neighbors || []).forEach(neighborLoc => {
+                const nodeB = nodeMap.get(neighborLoc.id);
+                if (!nodeB) return;
 
-    let currentNode = startNode;
-    while (true) {
-      const unvisitedNeighbors = currentNode.neighbors.filter(n => !mainRoadIds.has(n.id));
-      if (unvisitedNeighbors.length === 0) break;
+                const dx = nodeB.x - nodeA.x;
+                const dy = nodeB.y - nodeA.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
 
-      let nextNode = unvisitedNeighbors.reduce((maxNode, curNode) => 
-          curNode.neighbors.length > (maxNode ? maxNode.neighbors.length : -1) ? curNode : maxNode,
-          null
-      );
-      
-      if (!nextNode) break;
+                const force = kAttract * (dist - idealDist);
+                const fx = (dx / dist) * force;
+                const fy = (dy / dist) * force;
 
-      mainRoad.push(nextNode);
-      mainRoadIds.add(nextNode.id);
-      currentNode = nextNode;
-    }
-    
-    const visited = new Set(mainRoadIds);
-
-    // 3. Position Spine Nodes (horizontally)
-    const SPACING_X = 250;
-    mainRoad.forEach((node, i) => {
-      this.locationPositions.set(node.id, { x: i * SPACING_X, y: 0 });
-    });
-
-    // 4. Position Branch Nodes (Bones at 45-degree angles)
-    const BONE_STEP = 150;
-    let boneSide = 1; // 1 for down-right, -1 for up-left
-
-    mainRoad.forEach((mainNode) => {
-      const mainNodePos = this.locationPositions.get(mainNode.id);
-      const branchRoots = mainNode.neighbors.filter(n => !mainRoadIds.has(n.id));
-
-      branchRoots.forEach((branchRoot) => {
-        if (visited.has(branchRoot.id)) return;
-
-        const boneNodes = [];
-        const queue = [branchRoot];
-        visited.add(branchRoot.id);
-
-        let head = 0;
-        while(head < queue.length) {
-            const current = queue[head++];
-            boneNodes.push(current);
-            current.neighbors.forEach(neighbor => {
-                if (!visited.has(neighbor.id)) {
-                    visited.add(neighbor.id);
-                    queue.push(neighbor);
-                }
+                nodeA.fx += fx;
+                nodeA.fy += fy;
             });
         }
-        
-        let lastBonePos = mainNodePos;
-        boneNodes.forEach(boneNode => {
-            const x = lastBonePos.x + (BONE_STEP * boneSide * 0.707); 
-            const y = lastBonePos.y + (BONE_STEP * boneSide * 0.707); 
-            this.locationPositions.set(boneNode.id, { x, y });
-            lastBonePos = {x, y};
-        });
+
+        // 3. Update Positions
+        for (const node of nodes) {
+            node.vx = (node.vx + node.fx) * damping;
+            node.vy = (node.vy + node.fy) * damping;
+            node.x += node.vx;
+            node.y += node.vy;
+        }
+    }
+
+    // --- Center the graph --- //
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    nodes.forEach(node => {
+        minX = Math.min(minX, node.x);
+        maxX = Math.max(maxX, node.x);
+        minY = Math.min(minY, node.y);
+        maxY = Math.max(maxY, node.y);
+    });
+
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    
+    nodes.forEach(node => {
+      this.locationPositions.set(node.id, {
+        x: node.x - centerX,
+        y: node.y - centerY,
       });
-      
-      boneSide *= -1;
     });
   }
 
@@ -732,68 +701,66 @@ export class App {
     const playerLoc = player.getAgent('geo')?.location;
     if (!playerLoc) return;
 
-    const getConnections = (loc) => {
-        if (!loc) return [];
-        return loc.neighbors || [];
-    };
+    const getConnections = (loc) => (loc ? loc.neighbors || [] : []);
 
-    const visibleLocations = new Set();
-    visibleLocations.add(playerLoc); // Distance 0
+    const visibleLocations = new Set([playerLoc]);
     const level1 = getConnections(playerLoc);
-    level1.forEach(loc => visibleLocations.add(loc)); // Distance 1
+    level1.forEach(loc => visibleLocations.add(loc));
     level1.forEach(locL1 => {
-        const level2 = getConnections(locL1);
-        level2.forEach(locL2 => visibleLocations.add(locL2)); // Distance 2
+        getConnections(locL1).forEach(locL2 => visibleLocations.add(locL2));
     });
 
     const computedStyle = getComputedStyle(this.root);
-    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim();
-    const textLightColor = computedStyle.getPropertyValue('--tft-text-light').trim();
-    const blueGlowColor = computedStyle.getPropertyValue('--tft-blue-glow').trim();
+    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim() || '#ffd700';
+    const textLightColor = computedStyle.getPropertyValue('--tft-text-light').trim() || '#f0e8d0';
+    const blueGlowColor = computedStyle.getPropertyValue('--tft-blue-glow').trim() || '#70a0ff';
 
-    const allPositions = Array.from(this.locationPositions.values());
-    if (allPositions.length === 0) return;
-    const minX = Math.min(...allPositions.map(p => p.x));
-    const maxX = Math.max(...allPositions.map(p => p.x));
-    const minY = Math.min(...allPositions.map(p => p.y));
-    const maxY = Math.max(...allPositions.map(p => p.y));
+    // --- Calculate Transform to focus on the visible area ---
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let visiblePositionsFound = false;
+    visibleLocations.forEach((loc) => {
+        const pos = this.locationPositions.get(loc.id);
+        if (pos) {
+            minX = Math.min(minX, pos.x);
+            maxX = Math.max(maxX, pos.x);
+            minY = Math.min(minY, pos.y);
+            maxY = Math.max(maxY, pos.y);
+            visiblePositionsFound = true;
+        }
+    });
+
+    if (!visiblePositionsFound) return;
 
     const layoutWidth = maxX - minX || 1;
     const layoutHeight = maxY - minY || 1;
+    const PADDING = 80;
+    const scale = Math.min(Math.max(1, width - PADDING * 2) / layoutWidth, Math.max(1, height - PADDING * 2) / layoutHeight, 1.5);
 
-    const PADDING = 40;
-    const scaleX = (width - PADDING * 2) / layoutWidth;
-    const scaleY = (height - PADDING * 2) / layoutHeight;
-    const scale = Math.min(scaleX, scaleY, 1.5);
+    const visibleCenterX = (minX + maxX) / 2;
+    const visibleCenterY = (minY + maxY) / 2;
+    const translateX = width / 2 - visibleCenterX * scale;
+    const translateY = height / 2 - visibleCenterY * scale;
 
-    const finalPlayerPos = this.locationPositions.get(playerLoc.id);
-    if (!finalPlayerPos) return;
-    const translateX = width / 2 - finalPlayerPos.x * scale;
-    const translateY = height / 2 - finalPlayerPos.y * scale;
-
+    // --- Draw Scene ---
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.translate(translateX, translateY);
     ctx.scale(scale, scale);
 
+    // Draw connections between visible locations
     ctx.strokeStyle = 'rgba(112, 160, 255, 0.3)';
-    ctx.lineWidth = 1.5 / scale;
+    ctx.lineWidth = 2 / scale;
     const drawnPairs = new Set();
-    world.forEach(loc => {
-        if (!visibleLocations.has(loc)) return;
-
+    visibleLocations.forEach(loc => {
         const pos = this.locationPositions.get(loc.id);
         if (!pos) return;
-        (loc.neighbors || []).forEach(neighbor => {
+        getConnections(loc).forEach(neighbor => {
             if (!visibleLocations.has(neighbor)) return;
-
             const neighborPos = this.locationPositions.get(neighbor.id);
             if (!neighborPos) return;
-
             const pairKey = [loc.id, neighbor.id].sort().join('--');
             if (drawnPairs.has(pairKey)) return;
             drawnPairs.add(pairKey);
-
             ctx.beginPath();
             ctx.moveTo(pos.x, pos.y);
             ctx.lineTo(neighborPos.x, neighborPos.y);
@@ -801,106 +768,76 @@ export class App {
         });
     });
 
-    const fontSize = 12 / scale;
-    ctx.font = `${fontSize}px Georgia`;
+    // Draw location nodes and text
+    const fontSize = 14 / scale;
+    ctx.font = `bold ${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
+    const nodeRadius = 6 / scale;
 
-    const baseRadius = 3 / scale;
-    const radiusPerConnection = 1.5 / scale;
-    const maxRadius = 12 / scale;
-
-    world.forEach(loc => {
-        if (!visibleLocations.has(loc)) return;
-
+    visibleLocations.forEach(loc => {
         const pos = this.locationPositions.get(loc.id);
         if (!pos) return;
 
-        const isPlayerHere = playerLoc.id === loc.id;
-        const numConnections = loc.neighbors ? loc.neighbors.length : 0;
-        const nodeRadius = Math.min(maxRadius, baseRadius + numConnections * radiusPerConnection);
-
-        ctx.globalAlpha = 1.0;
-        ctx.fillStyle = isPlayerHere ? goldColor : textLightColor;
+        ctx.fillStyle = playerLoc.id === loc.id ? goldColor : textLightColor;
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        ctx.shadowBlur = 5 / scale;
-        ctx.shadowOffsetY = 2 / scale;
+        ctx.shadowBlur = 6 / scale;
         ctx.fillStyle = textLightColor;
-        ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 10 / scale));
+        ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 12 / scale));
         ctx.shadowColor = 'transparent';
         ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
 
         const screenX = pos.x * scale + translateX;
         const screenY = pos.y * scale + translateY;
-        this.minimapClickableAreas.push({
-            type: 'location',
-            data: loc,
-            x: screenX,
-            y: screenY,
-            radius: nodeRadius * scale * 3,
-        });
+        this.minimapClickableAreas.push({ type: 'location', data: loc, x: screenX, y: screenY, radius: nodeRadius * scale * 2.5 });
     });
 
+    // Group and draw characters
     const charactersByLocation = new Map();
     characters.forEach(char => {
-        const charLocation = char.getAgent('geo')?.location;
-        if (charLocation && this.locationPositions.has(charLocation.id)) {
-            if (visibleLocations.has(charLocation)) {
-                const locId = charLocation.id;
-                if (!charactersByLocation.has(locId)) charactersByLocation.set(locId, []);
-                charactersByLocation.get(locId).push(char);
-            }
+        const charLoc = char.getAgent('geo')?.location;
+        if (charLoc && visibleLocations.has(charLoc)) {
+            const locId = charLoc.id;
+            if (!charactersByLocation.has(locId)) charactersByLocation.set(locId, []);
+            charactersByLocation.get(locId).push(char);
         }
     });
 
-    const characterDotRadius = 4 / scale;
-    for (const [locId, charsInLoc] of charactersByLocation.entries()) {
+    const charDotRadius = 5 / scale;
+    charactersByLocation.forEach((charsInLoc, locId) => {
         const layoutPos = this.locationPositions.get(locId);
-        if (!layoutPos) continue;
-
-        const locationForChars = charsInLoc[0].getAgent('geo').location;
-        const numConnections = locationForChars.neighbors ? locationForChars.neighbors.length : 0;
-        const locationNodeRadius = Math.min(maxRadius, baseRadius + numConnections * radiusPerConnection);
+        if (!layoutPos) return;
 
         const drawCharAt = (char, drawX, drawY) => {
             ctx.fillStyle = char === player ? blueGlowColor : '#e74c3c';
             ctx.beginPath();
-            ctx.arc(drawX, drawY, characterDotRadius, 0, Math.PI * 2);
+            ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#121218';
-            ctx.lineWidth = 1.5 / scale;
+            ctx.lineWidth = 2 / scale;
             ctx.stroke();
 
             const screenX = drawX * scale + translateX;
             const screenY = drawY * scale + translateY;
-            this.minimapClickableAreas.push({
-                type: 'character',
-                data: char,
-                x: screenX,
-                y: screenY,
-                radius: 8,
-            });
+            this.minimapClickableAreas.push({ type: 'character', data: char, x: screenX, y: screenY, radius: 10 });
         };
 
-        const baseOffset = locationNodeRadius + characterDotRadius + 2 / scale;
-
-        if (charsInLoc.length === 1) {
-            drawCharAt(charsInLoc[0], layoutPos.x + baseOffset, layoutPos.y);
+        const baseOffset = nodeRadius + charDotRadius + 4 / scale;
+        if (charsInLoc.length === 1 && charsInLoc[0] === player) {
+            // Don't offset the player if they are alone
         } else {
-            const clusterRadius = baseOffset;
-            const angleStep = (Math.PI * 2) / charsInLoc.length;
-            charsInLoc.forEach((char, i) => {
-                const angle = i * angleStep;
-                const drawX = layoutPos.x + Math.cos(angle) * clusterRadius;
-                const drawY = layoutPos.y + Math.sin(angle) * clusterRadius;
+             const angleStep = (Math.PI * 2) / charsInLoc.length;
+             charsInLoc.forEach((char, i) => {
+                const angle = (Math.PI / 4) + (i * angleStep);
+                const drawX = layoutPos.x + Math.cos(angle) * baseOffset;
+                const drawY = layoutPos.y + Math.sin(angle) * baseOffset;
                 drawCharAt(char, drawX, drawY);
             });
         }
-    }
+    });
   }
 
   handleMinimapClick(event) {
