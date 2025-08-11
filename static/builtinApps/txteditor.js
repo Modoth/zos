@@ -920,6 +920,18 @@ class TxtEditor {
               const obj = JSON.parse(text)
 
               if (obj.modifiedFiles ?? obj.files) {
+                const isProjectPromptFile = async () => {
+                  const filename = await view.aiAgent.getName()
+                  return (
+                    filename.endsWith('.pdesc') || filename.includes('.pdesc.')
+                  )
+                }
+                if (
+                  (obj.modifiedFiles ?? obj.files)?.length > 0 &&
+                  (await isProjectPromptFile())
+                ) {
+                  await view.aiAgent.backupProject?.(true)
+                }
                 for (const {
                   relativePath,
                   content,

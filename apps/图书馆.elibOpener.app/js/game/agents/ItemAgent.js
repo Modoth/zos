@@ -8,6 +8,21 @@ export class ItemAgent extends Agent {
     this.backpack = [];
   }
 
+  // New computed property for overall reading progress
+  get progress() {
+    let totalProgress = 0;
+    let usableItemsWithProgressCount = 0;
+
+    this.backpack.forEach(item => {
+      if (item.isUsable && typeof item.meta.progress === 'number') {
+        totalProgress += item.meta.progress;
+        usableItemsWithProgressCount++;
+      }
+    });
+
+    return usableItemsWithProgressCount > 0 ? (totalProgress / usableItemsWithProgressCount) : 0;
+  }
+
   getAvailableActions(engine) {
     const canUse = this.backpack.some((i) => i.isUsable);
     const hasItems = this.backpack.length > 0;
@@ -84,7 +99,7 @@ export class ItemAgent extends Agent {
         id: 'item.use',
         text: t('useItemAction', 'Use...'),
         system: t('itemSystem', 'Items'),
-        timeCost: 10, // Reading takes time
+        timeCost: 0, // No direct time cost here, managed by AsyncController for reading
         disabled: !canUse,
         parameters: [
           {
@@ -94,7 +109,13 @@ export class ItemAgent extends Agent {
               const itemAgent = character.getAgent('item');
               return itemAgent.backpack
                 .filter((i) => i.isUsable)
-                .map((i) => { i.text = i.name; return i; });
+                .map((i) => { 
+                    i.text = i.name; 
+                    if (typeof i.meta.progress === 'number') {
+                        i.text += ` (${i.meta.progress.toFixed(0)}%)`; // Append progress to display name
+                    }
+                    return i; 
+                });
             },
           },
         ],
@@ -110,18 +131,36 @@ export class ItemAgent extends Agent {
   }
 
   getDisplayProperties() {
-    return [
-      {
-        systemName: t('itemSystem', 'Items'),
-        properties: [
-          {
+    const properties = [];
+    const overallProgress = this.progress; // Use the getter
+
+    // Add overall reading progress first
+    if (this.backpack.some(item => item.isUsable)) { // Only show overall progress if there's at least one usable item
+      properties.push({ 
+        key: t('overallReadingProgress', 'Overall Reading Progress'), 
+        value: `${overallProgress.toFixed(0)}%` 
+      });
+    }
+
+
+    if (this.backpack.length > 0) {
+        properties.push({ // This is for the 'Backpack' title itself, not an item
             key: t('backpack', 'Backpack'),
-            value:
-              this.backpack.length > 0
-                ? this.backpack.map((item) => item.name).join(', ')
-                : t('empty', 'Empty'),
-          },
-        ],
+            value: '' // Value can be empty or 'contains items'
+        });
+      this.backpack.forEach((item) => {
+        // Add individual item details with a nested display
+        let itemProgressValue = typeof item.meta.progress === 'number' ? `${item.meta.progress.toFixed(0)}%` : t('notStarted', 'Not Started'); // New locale key for 'Not Started'
+        properties.push({ key: `  - ${item.name}`, value: itemProgressValue }); // Indent for readability
+      });
+    } else {
+      properties.push({ key: t('backpack', 'Backpack'), value: t('empty', 'Empty') });
+    }
+
+    return [
+      {C
+        systemName: t('itemSystem', 'Items'),
+        properties: properties,
       },
     ];
   }
@@ -205,7 +244,7 @@ export class ItemAgent extends Agent {
               itemData.equipmentSlot || null,
               itemData.stats || {},
               itemData.content || '',
-              itemData.meta || {}
+              itemData.meta ? { ...itemData.meta } : {} // Deep copy meta to prevent shared object reference
             );
           }
           console.warn(`Item definition not found for ID: ${itemId}`);

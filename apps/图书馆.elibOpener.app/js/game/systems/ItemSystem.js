@@ -28,7 +28,7 @@ export class ItemSystem extends GameSystem {
                 itemData.equipmentSlot || null,
                 itemData.stats || {},
                 itemData.content || '',
-                itemData.meta || {}
+                itemData.meta ? { ...itemData.meta } : {} // Deep copy meta to prevent shared object reference
             ));
         }
     });
@@ -40,6 +40,13 @@ export class ItemSystem extends GameSystem {
       return [
           { id: 'item', name: t('itemSystem', 'Items') }
       ];
+  }
+
+  updateItemDefinitionMeta(itemId, newMeta) {
+    if (this.engine.libraryData.items[itemId]) {
+        // Merge meta properties to retain existing ones not touched by the update
+        this.engine.libraryData.items[itemId].meta = { ...this.engine.libraryData.items[itemId].meta, ...newMeta };
+    }
   }
 
   serialize() {

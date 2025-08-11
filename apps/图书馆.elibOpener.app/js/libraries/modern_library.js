@@ -87,7 +87,21 @@ export const libraryData = {
       removeItemAction: '删除数据...',
       renameItemAction: '重命名数据...',
       modifyItemAction: '修改元数据...',
+      enterReadingProgress: '输入当前阅读进度（例如：50%）：',
+      overallReadingProgress: '总阅读进度',
+      notStarted: '未开始'
     },
+  },
+  timeFormatter: (totalTicks) => {
+    const ticksPerMinute = 1; // 1 tick = 1 minute
+    const ticksPerHour = 60 * ticksPerMinute;
+    const ticksPerDay = 24 * ticksPerHour;
+
+    const day = Math.floor(totalTicks / ticksPerDay) + 1;
+    const hour = Math.floor((totalTicks % ticksPerDay) / ticksPerHour);
+    const minute = Math.floor((totalTicks % ticksPerHour) / ticksPerMinute);
+
+    return `循环 ${day}, ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} (UTC)`;
   },
   template: {
     world: {

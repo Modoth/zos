@@ -18,9 +18,9 @@ export class App {
     this.minimapCanvas = document.getElementById('minimapCanvas')
     this.minimapCtx = this.minimapCanvas.getContext('2d')
     this.minimapSubtitle = document.getElementById('minimapSubtitle')
-    this.characterTabs = document.getElementById('character-tabs')
-    this.characterTabContent = document.getElementById('character-tab-content')
+    this.characterInfoDisplay = document.getElementById('character-info-display')
     this.topHeader = document.getElementById('topHeader')
+    this.topHeaderTitle = document.getElementById('topHeaderTitle')
     this.themeStyleLink = document.getElementById('theme-style')
 
     // Input Overlays
@@ -42,9 +42,15 @@ export class App {
     this.tableInputCancelBtn = document.getElementById('table-input-cancel')
     this.tableInputSubmitBtn = document.getElementById('table-input-submit')
 
+    this.rangeInputOverlay = document.getElementById('range-input-overlay');
+    this.rangeInputTitle = document.getElementById('range-input-title');
+    this.rangeInputField = document.getElementById('range-input-field');
+    this.rangeValueDisplay = document.getElementById('range-value-display');
+    this.rangeInputCancelBtn = document.getElementById('range-input-cancel');
+    this.rangeInputSubmitBtn = document.getElementById('range-input-submit');
+
     // Templates
     this.templates = {
-      characterTab: document.getElementById('character-tab-template'),
       characterContent: document.getElementById('character-content-template'),
       propertyGroup: document.getElementById('property-group-template'),
       infoItem: document.getElementById('info-item-template'),
@@ -55,7 +61,7 @@ export class App {
     this.subtitleTimeout = null
     this.locationPositions = new Map()
     this.minimapClickableAreas = []
-    this.activeCharacterTabs = new Set()
+    this.displayedCharacterId = null
     this._librarySelectionHandler = null
 
     // Minimap animation state
@@ -107,6 +113,9 @@ export class App {
       const fallback = element.textContent
       element.textContent = t(key, fallback)
     })
+    this.topHeaderTitle.innerText = libraryData.title
+      ? ` - ${libraryData.title}`
+      : ''
   }
 
   addEventListeners() {
@@ -114,7 +123,6 @@ export class App {
       'click',
       this.handleMinimapClick.bind(this),
     )
-    this.characterTabs.addEventListener('click', this.handleTabClick.bind(this))
     window.addEventListener('resize', this.resizeMinimap.bind(this))
     this.topHeader.addEventListener('click', () => {
       // If a game is in progress, show library selection for changing themes.
@@ -181,6 +189,8 @@ export class App {
           const json = new TextDecoder().decode(buffer)
           loadedData = JSON.parse(json)
         }
+        const filePath = await $file.path()
+        loadedData.fileName = filePath.split('/').pop().split('.')[0]
       } catch (e) {
         console.warn('Could not read or parse game data file.', e)
       }
@@ -233,7 +243,10 @@ export class App {
 
     // Make sure to remove old listener to avoid memory leaks and multiple triggers
     if (this._librarySelectionHandler) {
-      this.libraryListEl.removeEventListener('click', this._librarySelectionHandler)
+      this.libraryListEl.removeEventListener(
+        'click',
+        this._librarySelectionHandler,
+      )
     }
 
     this._librarySelectionHandler = async (e) => {
@@ -246,10 +259,7 @@ export class App {
 
         const engineState = this.engine.serialize()
         engineState.ui = {
-          activeTabs: Array.from(this.activeCharacterTabs),
-          activeTabId:
-            this.characterTabs.querySelector('.active')?.dataset.characterId ||
-            this.engine.player.id,
+          displayedCharacterId: this.displayedCharacterId || this.engine.player.id,
         }
 
         const characterDefinitions = this.engine.characters.map((char) => {
@@ -290,10 +300,13 @@ export class App {
 
         const gameData = {
           libraryId: libLibraryData.id,
+          name: libLibraryData.name,
+          title: libLibraryData.title,
+          readerConfig: libLibraryData.reader,
+          locales: libLibraryData.locales,
           world: libLibraryData.template.world,
           items: libLibraryData.template.items,
           characters: libLibraryData.template.characters,
-          engineState: null, // No engine state for a new game
         }
         await this._initializeGameWithData(gameData)
       }
@@ -321,10 +334,13 @@ export class App {
     const libraryData = {
       id: data.libraryId,
       name: loadedLibraryData.name,
-      locales: loadedLibraryData.locales,
+      title: data.fileName || loadedLibraryData.title, // Use loaded fileName if available, else library's title
+      readerConfig: loadedLibraryData.reader, // Always from loadedLibraryData
+      locales: loadedLibraryData.locales, // Always from loadedLibraryData
       world: data.world,
       items: data.items,
       characters: data.characters,
+      timeFormatter: loadedLibraryData.timeFormatter // Pass timeFormatter from library data
     }
 
     this._initializeGame(libraryData, data.engineState)
@@ -333,15 +349,14 @@ export class App {
   _commonGameSetup() {
     this.outputEl.innerHTML = ''
     this.actionsEl.innerHTML = ''
-    this.characterTabs.innerHTML = ''
-    this.characterTabContent.innerHTML = ''
-    this.activeCharacterTabs.clear()
+    this.characterInfoDisplay.innerHTML = '' // Clear existing info display
     this.locationPositions.clear()
 
     const updateUICallback = () => {
       if (!this.engine) return
       this.drawMinimap()
-      this.updateAllCharacterTabs()
+      // Always display player character when UI updates (e.g., location changes)
+      this.displayCharacterInfo(this.engine.player)
     }
 
     this.playerController = new AsyncController(
@@ -349,11 +364,12 @@ export class App {
       this.actionsEl,
       this.showSubtitle.bind(this),
       updateUICallback,
-      this.openCharacterTab.bind(this),
+      this.displayCharacterInfo.bind(this),
       this.showBookReader.bind(this),
       this.recalculateMinimapLayout.bind(this),
       this.promptForText.bind(this),
       this.promptForTable.bind(this),
+      this.promptForRange.bind(this), // Add promptForRange
       this.templates.actionButton,
     )
   }
@@ -362,6 +378,7 @@ export class App {
     this.librarySelectionOverlay.classList.add('hidden')
     this.appContainer.classList.remove('hidden')
 
+    this.readerConfig = libraryData.readerConfig
     this.setupStaticUI(libraryData)
     this._commonGameSetup()
 
@@ -375,19 +392,11 @@ export class App {
   }
 
   _finishGameSetup(engineState = null) {
-    if (engineState && engineState.ui && engineState.ui.activeTabs) {
-      engineState.ui.activeTabs.forEach((charId) => {
-        const char = this.engine.characters.find((c) => c.id === charId)
-        if (char) this.openCharacterTab(char)
-      })
-    }
-    this.openCharacterTab(this.engine.player, false)
-    this.playerController.updateUI()
-    if (engineState && engineState.ui && engineState.ui.activeTabId) {
-      this.switchTab(engineState.ui.activeTabId)
-    } else {
-      this.switchTab(this.engine.player.id)
-    }
+    // Display initial character, defaulting to player
+    const initialCharId = engineState?.ui?.displayedCharacterId || this.engine.player.id;
+    const initialChar = this.engine.characters.find(c => c.id === initialCharId) || this.engine.player;
+    this.displayCharacterInfo(initialChar);
+    this.playerController.updateUI() // This will call displayCharacterInfo again, ensuring player is default on new game
     this.resizeMinimap() // Set initial size
   }
 
@@ -396,10 +405,7 @@ export class App {
 
     const engineState = this.engine.serialize()
     engineState.ui = {
-      activeTabs: Array.from(this.activeCharacterTabs),
-      activeTabId:
-        this.characterTabs.querySelector('.active')?.dataset.characterId ||
-        this.engine.player.id,
+      displayedCharacterId: this.displayedCharacterId || this.engine.player.id,
     }
 
     // Create character definitions from the live character objects
@@ -444,7 +450,22 @@ export class App {
       this.bookReaderIframe.src = 'about:blank'
       delete this.bookReaderIframe.srcdoc
 
-      if (book.meta && book.meta.url) {
+      if (book.meta.id) {
+        let id = book.meta.id
+        if (this.readerConfig?.themes) {
+          try {
+            const ids = JSON.parse(id)
+            if (typeof ids[ids.length - 1] !== 'object') {
+              ids.push({}) 
+            }
+            const cfg = ids[ids.length - 1]
+            cfg.args = cfg.args ?? {}
+            cfg.args.themes = this.readerConfig.themes
+            id = JSON.stringify(ids)
+          } catch (error) {}
+          this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
+        }
+      } else if (book.meta && book.meta.url) {
         this.bookReaderIframe.src = book.meta.url
       } else if (book.meta.content) {
         this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
@@ -452,16 +473,30 @@ export class App {
         this.bookReaderIframe.srcdoc = '(Empty Book)'
       }
 
-      const closeHandler = () => {
+      const closeHandler = async () => {
+        // Prompt for reading progress when closing the book
+        const currentProgress = parseFloat(book.meta.progress) || 0;
+        const progress = await this.promptForRange(
+            t('enterReadingProgress', 'Enter current reading progress (%):'),
+            0,   // min
+            100, // max
+            1,   // step
+            currentProgress // default value
+        );
+        if (progress !== null) {
+            book.meta.progress = progress;
+            // Update the global item definition for persistence
+            this.engine.systems.get('item').updateItemDefinitionMeta(book.id, book.meta);
+        }
+
         cleanup()
         resolve()
       }
 
       const cleanup = () => {
         this.bookReaderOverlay.classList.add('hidden')
-        // Reset iframe to stop any loading/scripts
         this.bookReaderIframe.src = 'about:blank'
-        this.bookReaderIframe.srcdoc = ''
+        delete this.bookReaderIframe.srcdoc
         this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
       }
 
@@ -582,6 +617,56 @@ export class App {
     })
   }
 
+  async promptForRange(title, min = 0, max = 100, step = 1, defaultValue = 0) {
+    return new Promise((resolve) => {
+      this.rangeInputTitle.textContent = title;
+      this.rangeInputField.min = min;
+      this.rangeInputField.max = max;
+      this.rangeInputField.step = step;
+      this.rangeInputField.value = defaultValue;
+      this.rangeValueDisplay.textContent = `${defaultValue}%`; // Initial display
+
+      this.rangeInputOverlay.classList.remove('hidden');
+
+      const updateDisplay = () => {
+        this.rangeValueDisplay.textContent = `${this.rangeInputField.value}%`;
+      };
+
+      const cleanup = () => {
+        this.rangeInputOverlay.classList.add('hidden');
+        this.rangeInputSubmitBtn.removeEventListener('click', submitHandler);
+        this.rangeInputCancelBtn.removeEventListener('click', cancelHandler);
+        this.rangeInputField.removeEventListener('input', updateDisplay);
+        this.rangeInputField.removeEventListener('keydown', keydownHandler);
+      };
+
+      const submitHandler = () => {
+        cleanup();
+        resolve(parseFloat(this.rangeInputField.value));
+      };
+
+      const cancelHandler = () => {
+        cleanup();
+        resolve(null);
+      };
+
+      const keydownHandler = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitHandler();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelHandler();
+        }
+      };
+
+      this.rangeInputField.addEventListener('input', updateDisplay);
+      this.rangeInputSubmitBtn.addEventListener('click', submitHandler);
+      this.rangeInputCancelBtn.addEventListener('click', cancelHandler);
+      this.rangeInputField.addEventListener('keydown', keydownHandler);
+    });
+  }
+
   recalculateMinimapLayout() {
     this.locationPositions.clear()
   }
@@ -608,101 +693,107 @@ export class App {
   }
 
   calculateMinimapLayout() {
-    if (!this.engine || !this.engine.systems.get('geo')) return;
-    const { world } = this.engine.systems.get('geo');
-    if (world.length === 0) return;
+    if (!this.engine || !this.engine.systems.get('geo')) return
+    const { world } = this.engine.systems.get('geo')
+    if (world.length === 0) return
 
-    this.locationPositions.clear();
+    this.locationPositions.clear()
 
-    const nodes = world.map(loc => ({
+    const nodes = world.map((loc) => ({
       id: loc.id,
       loc: loc,
       x: Math.random() * 1000 - 500, // Random initial positions
       y: Math.random() * 1000 - 500,
       vx: 0,
       vy: 0,
-    }));
-    const nodeMap = new Map(nodes.map(n => [n.id, n]));
+    }))
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]))
 
     // --- Simulation Constants ---
-    const iterations = 300;
-    const kRepel = 250000; // Repulsion strength
-    const kAttract = 0.05;  // Attraction strength (spring constant)
-    const idealDist = 250;  // Ideal distance for springs
-    const damping = 0.85;   // Slows down movement over time
+    const iterations = 300
+    const kRepel = 250000 // Repulsion strength
+    const kAttract = 0.05 // Attraction strength (spring constant)
+    const idealDist = 250 // Ideal distance for springs
+    const damping = 0.85 // Slows down movement over time
 
     // --- Simulation Loop ---
     for (let i = 0; i < iterations; i++) {
-        nodes.forEach(n => { n.fx = 0; n.fy = 0; });
+      nodes.forEach((n) => {
+        n.fx = 0
+        n.fy = 0
+      })
 
-        // 1. Calculate Repulsive Forces (Coulomb's Law)
-        for (let j = 0; j < nodes.length; j++) {
-            for (let k = j + 1; k < nodes.length; k++) {
-                const nodeA = nodes[j];
-                const nodeB = nodes[k];
-                const dx = nodeA.x - nodeB.x;
-                const dy = nodeA.y - nodeB.y;
-                let distSq = dx * dx + dy * dy;
-                if (distSq < 1) distSq = 1;
-                const dist = Math.sqrt(distSq);
+      // 1. Calculate Repulsive Forces (Coulomb's Law)
+      for (let j = 0; j < nodes.length; j++) {
+        for (let k = j + 1; k < nodes.length; k++) {
+          const nodeA = nodes[j]
+          const nodeB = nodes[k]
+          const dx = nodeA.x - nodeB.x
+          const dy = nodeA.y - nodeB.y
+          let distSq = dx * dx + dy * dy
+          if (distSq < 1) distSq = 1
+          const dist = Math.sqrt(distSq)
 
-                const force = kRepel / distSq;
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
+          const force = kRepel / distSq
+          const fx = (dx / dist) * force
+          const fy = (dy / dist) * force
 
-                nodeA.fx += fx;
-                nodeA.fy += fy;
-                nodeB.fx -= fx;
-                nodeB.fy -= fy;
-            }
+          nodeA.fx += fx
+          nodeA.fy += fy
+          nodeB.fx -= fx
+          nodeB.fy -= fy
         }
+      }
 
-        // 2. Calculate Attractive Forces (Hooke's Law)
-        for (const nodeA of nodes) {
-            (nodeA.loc.neighbors || []).forEach(neighborLoc => {
-                const nodeB = nodeMap.get(neighborLoc.id);
-                if (!nodeB) return;
+      // 2. Calculate Attractive Forces (Hooke's Law)
+      for (const nodeA of nodes) {
+        ;(nodeA.loc.neighbors || []).forEach((neighborLoc) => {
+          const nodeB = nodeMap.get(neighborLoc.id)
+          if (!nodeB) return
 
-                const dx = nodeB.x - nodeA.x;
-                const dy = nodeB.y - nodeA.y;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const dx = nodeB.x - nodeA.x
+          const dy = nodeB.y - nodeA.y
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1
 
-                const force = kAttract * (dist - idealDist);
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
+          const force = kAttract * (dist - idealDist)
+          const fx = (dx / dist) * force
+          const fy = (dy / dist) * force
 
-                nodeA.fx += fx;
-                nodeA.fy += fy;
-            });
-        }
+          nodeA.fx += fx
+          nodeA.fy += fy
+        })
+      }
 
-        // 3. Update Positions
-        for (const node of nodes) {
-            node.vx = (node.vx + node.fx) * damping;
-            node.vy = (node.vy + node.fy) * damping;
-            node.x += node.vx;
-            node.y += node.vy;
-        }
+      // 3. Update Positions
+      for (const node of nodes) {
+        node.vx = (node.vx + node.fx) * damping
+        node.vy = (node.vy + node.fy) * damping
+        node.x += node.vx
+        node.y += node.vy
+      }
     }
 
     // --- Center the graph --- //
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    nodes.forEach(node => {
-        minX = Math.min(minX, node.x);
-        maxX = Math.max(maxX, node.x);
-        minY = Math.min(minY, node.y);
-        maxY = Math.max(maxY, node.y);
-    });
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity
+    nodes.forEach((node) => {
+      minX = Math.min(minX, node.x)
+      maxX = Math.max(maxX, node.x)
+      minY = Math.min(minY, node.y)
+      maxY = Math.max(maxY, node.y)
+    })
 
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    
-    nodes.forEach(node => {
+    const centerX = (minX + maxX) / 2
+    const centerY = (minY + maxY) / 2
+
+    nodes.forEach((node) => {
       this.locationPositions.set(node.id, {
         x: node.x - centerX,
         y: node.y - centerY,
-      });
-    });
+      })
+    })
   }
 
   animatePulse(timestamp) {
@@ -734,16 +825,16 @@ export class App {
   }
 
   drawMinimap() {
-    if (!this.engine || this.minimapAnimation.isActive) {
-      return
+    if (!this.engine || !this.engine.player || this.minimapAnimation.isActive) {
+      return;
     }
 
-    const { player } = this.engine
-    const geoSystem = this.engine.systems.get('geo')
-    if (!geoSystem) return
+    const { player } = this.engine;
+    const geoSystem = this.engine.systems.get('geo');
+    if (!geoSystem) return;
 
-    const playerLoc = player.getAgent('geo')?.location
-    if (!playerLoc) return
+    const playerLoc = player.getAgent('geo')?.location;
+    if (!playerLoc) return;
 
     if (this.locationPositions.size === 0) {
       this.calculateMinimapLayout()
@@ -755,7 +846,10 @@ export class App {
 
     if (locationChanged) {
       const oldPlayerLoc = geoSystem.locationMap.get(this.lastPlayerLocationId)
-      const oldVisible = this._calculateVisibleLocations(oldPlayerLoc, geoSystem)
+      const oldVisible = this._calculateVisibleLocations(
+        oldPlayerLoc,
+        geoSystem,
+      )
       const newVisible = this._calculateVisibleLocations(playerLoc, geoSystem)
 
       this.minimapAnimation.fadingInLocs = new Set(
@@ -793,10 +887,16 @@ export class App {
   }
 
   animateMinimap(timestamp) {
-    if (!this.minimapAnimation.isActive) return
+    if (!this.minimapAnimation.isActive) return;
 
-    const elapsed = timestamp - this.minimapAnimation.startTime
-    const progress = Math.min(elapsed / this.minimapAnimation.duration, 1)
+    // Ensure engine and player are available before proceeding.
+    if (!this.engine || !this.engine.player) {
+        requestAnimationFrame(this.animateMinimap.bind(this)); // Keep trying
+        return;
+    }
+
+    const elapsed = timestamp - this.minimapAnimation.startTime;
+    const progress = Math.min(elapsed / this.minimapAnimation.duration, 1);
 
     const interpolatedTransform = {
       scale:
@@ -820,7 +920,17 @@ export class App {
 
     if (progress < 1) {
       requestAnimationFrame(this.animateMinimap.bind(this))
-    } else {
+    }
+    else if (this.engine.player.getAgent('geo')?.location.id !== this.lastPlayerLocationId) {
+      // Player location changed during the animation, trigger re-draw to default to player
+      this.displayCharacterInfo(this.engine.player);
+      this.minimapAnimation.isActive = false;
+      this.playerMoveAnimation.isActive = false;
+      this.minimapAnimation.fadingInLocs.clear();
+      this.minimapAnimation.fadingOutLocs.clear();
+      this.drawMinimap(); // Re-trigger draw with new location as base
+    }
+    else {
       this.minimapAnimation.isActive = false
       this.playerMoveAnimation.isActive = false
       this.minimapAnimation.fadingInLocs.clear()
@@ -843,7 +953,10 @@ export class App {
     if (width === 0 || height === 0)
       return { scale: 1, translateX: 0, translateY: 0 }
 
-    const visibleLocations = this._calculateVisibleLocations(centerLoc, geoSystem)
+    const visibleLocations = this._calculateVisibleLocations(
+      centerLoc,
+      geoSystem,
+    )
 
     let minX = Infinity,
       maxX = -Infinity,
@@ -882,10 +995,11 @@ export class App {
   }
 
   renderMinimapScene(transform, animationProgress = 1) {
-    if (!this.engine) return
-    const { systems, characters, player } = this.engine
-    const geoSystem = systems.get('geo')
-    if (!geoSystem) return
+    if (!this.engine || !this.engine.player) return; // Ensure engine and player are present
+
+    const { systems, characters, player } = this.engine;
+    const geoSystem = systems.get('geo');
+    if (!geoSystem) return;
 
     this.minimapClickableAreas = []
     const { minimapCanvas: canvas, minimapCtx: ctx } = this
@@ -898,10 +1012,13 @@ export class App {
 
     const { scale, translateX, translateY } = transform
 
-    const playerLoc = player.getAgent('geo')?.location
-    if (!playerLoc) return
+    const playerLoc = player.getAgent('geo')?.location;
+    if (!playerLoc) return;
 
-    const finalVisibleSet = this._calculateVisibleLocations(playerLoc, geoSystem)
+    const finalVisibleSet = this._calculateVisibleLocations(
+      playerLoc,
+      geoSystem,
+    )
     const easeInOutProgress = -(Math.cos(Math.PI * animationProgress) - 1) / 2
 
     const getOpacity = (locId) => {
@@ -1037,303 +1154,134 @@ export class App {
       })
     })
 
-    const charDotRadius = 5 / scale
+    const charDotRadius = 5 / scale;
+    const pieChartRadius = charDotRadius * 1.8; // Slightly larger than charDotRadius
+    const pieChartInnerRadius = charDotRadius * 1.1; // To make it a ring around the dot
 
-    // This function will now ONLY be used for non-player characters.
-    const drawNpcAt = (char, drawX, drawY, locIdForOpacity) => {
-      const locOpacity = getOpacity(locIdForOpacity)
-      if (locOpacity < 0.01) return
+    // This function will draw characters including player
+    const drawCharacterWithProgress = (char, drawX, drawY, locIdForOpacity) => {
+      const locOpacity = getOpacity(locIdForOpacity);
+      if (locOpacity < 0.01) return;
 
-      ctx.globalAlpha = locOpacity
+      ctx.globalAlpha = locOpacity;
 
-      let color = npcFallbackColor
+      let charColor = char === player ? playerColor : npcFallbackColor;
       const controllerKey = Array.from(char.agents.keys()).find((key) =>
         key.startsWith('controller.'),
-      )
+      );
 
-      if (controllerKey === 'controller.ai') {
-        color = npcAiColor
-      } else if (controllerKey === 'controller.static') {
-        color = npcStaticColor
+      if (char !== player) { // Only change NPC colors based on controller type
+        if (controllerKey === 'controller.ai') {
+          charColor = npcAiColor;
+        } else if (controllerKey === 'controller.static') {
+          charColor = npcStaticColor;
+        }
       }
 
-      ctx.fillStyle = color
-      ctx.beginPath()
-      ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.globalAlpha = 1.0
+      const itemAgent = char.getAgent('item');
+      const readingProgress = itemAgent ? itemAgent.progress : 0; // ItemAgent.progress will be 0 if no books
 
-      const screenX = drawX * scale + translateX
-      const screenY = drawY * scale + translateY
+      // Draw the progress pie chart background (full circle for 0% progress)
+      if (itemAgent) { // Only draw if character has an item agent
+        ctx.fillStyle = charColor; // Use character's base color for the background of the ring
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, pieChartRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw the progress arc if there's progress
+      if (readingProgress > 0 && itemAgent) {
+        ctx.fillStyle = playerColor; // Always use player's color for the progress part
+        const startAngle = -Math.PI / 2; // Start from top (12 o'clock)
+        const endAngle = startAngle + (2 * Math.PI * (readingProgress / 100));
+
+        ctx.beginPath();
+        ctx.moveTo(drawX, drawY); // Move to center for a pie slice
+        ctx.arc(drawX, drawY, pieChartRadius, startAngle, endAngle);
+        ctx.lineTo(drawX, drawY); // Close the pie slice
+        ctx.fill();
+
+        // Optionally, draw an inner circle to make it a ring
+        ctx.fillStyle = charColor; // Or transparent black, etc. - Use charColor to keep the inner dot consistent
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, pieChartInnerRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw the main character dot (this will be on top of the pie chart base)
+      ctx.fillStyle = charColor;
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // If it's the player and not moving, draw the pulse effect
+      if (char === player && !this.playerMoveAnimation.isActive) {
+        const pulseRadius =
+          charDotRadius + (8 / scale) * this.currentPulseValue;
+        ctx.save();
+        ctx.fillStyle = playerColor;
+        ctx.globalAlpha = locOpacity * 0.4 * (1 - this.currentPulseValue); // Apply locOpacity here
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, pulseRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 1.0;
+
+      const screenX = drawX * scale + translateX;
+      const screenY = drawY * scale + translateY;
       this.minimapClickableAreas.push({
         type: 'character',
         data: char,
         x: screenX,
         y: screenY,
-        radius: 10,
-      })
-    }
+        radius: Math.max(charDotRadius, pieChartRadius) * scale, // Make clickable area larger if pie chart is bigger
+      });
+    };
 
-    // Group and draw NON-PLAYER characters
-    const charactersByLocation = new Map()
+
+    // Group all characters (including player for unified drawing)
+    const allCharactersGroupedByLocation = new Map();
     characters.forEach((char) => {
-      if (char === player) return // Skip the player
-      const charLoc = char.getAgent('geo')?.location
+      const charLoc = char.getAgent('geo')?.location;
       if (charLoc && locationsToDraw.has(charLoc)) {
-        const locId = charLoc.id
-        if (!charactersByLocation.has(locId))
-          charactersByLocation.set(locId, [])
-        charactersByLocation.get(locId).push(char)
+        const locId = charLoc.id;
+        if (!allCharactersGroupedByLocation.has(locId))
+          allCharactersGroupedByLocation.set(locId, []);
+        allCharactersGroupedByLocation.get(locId).push(char);
       }
-    })
+    });
 
-    charactersByLocation.forEach((charsInLoc, locId) => {
-      const layoutPos = this.locationPositions.get(locId)
-      if (!layoutPos) return
+    allCharactersGroupedByLocation.forEach((charsInLoc, locId) => {
+      const layoutPos = this.locationPositions.get(locId);
+      if (!layoutPos) return;
 
-      const loc = geoSystem.locationMap.get(locId)
-      const connectionCount = loc ? (loc.neighbors ? loc.neighbors.length : 0) : 0
-      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
-      const baseOffset = nodeRadius + charDotRadius + 4 / scale
+      const loc = geoSystem.locationMap.get(locId);
+      const connectionCount = loc
+        ? loc.neighbors
+          ? loc.neighbors.length
+          : 0
+        : 0;
+      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount);
+      const baseOffset = nodeRadius + pieChartRadius + 4 / scale; // Adjust offset for larger pie chart
 
-      const angleStep = (Math.PI * 2) / charsInLoc.length
-      charsInLoc.forEach((char, i) => {
-        const angle = Math.PI / 4 + i * angleStep
-        const drawX = layoutPos.x + Math.cos(angle) * baseOffset
-        const drawY = layoutPos.y + Math.sin(angle) * baseOffset
-        drawNpcAt(char, drawX, drawY, locId)
-      })
-    })
+      // Sort characters to put player first, then others for consistent drawing order
+      charsInLoc.sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
 
-    // Draw the PLAYER character separately as the 'current location' marker
-    let playerDrawPos
-    if (this.playerMoveAnimation.isActive) {
-      const moveProgress = Math.min(
-        (performance.now() - this.playerMoveAnimation.startTime) /
-          this.playerMoveAnimation.duration,
-        1,
-      )
-      const from = this.playerMoveAnimation.fromPos
-      const to = this.playerMoveAnimation.toPos
-      playerDrawPos = {
-        x: from.x + (to.x - from.x) * moveProgress,
-        y: from.y + (to.y - from.y) * moveProgress,
+      if (charsInLoc.length === 1) {
+        // If only one character, draw at the center of the node
+        drawCharacterWithProgress(charsInLoc[0], layoutPos.x, layoutPos.y, locId);
+      } else {
+        // If multiple characters, arrange them around the location node
+        const angleStep = (Math.PI * 2) / charsInLoc.length;
+        charsInLoc.forEach((char, i) => {
+          const angle = Math.PI / 4 + i * angleStep; // Offset to start from top-right
+          const drawX = layoutPos.x + Math.cos(angle) * baseOffset;
+          const drawY = layoutPos.y + Math.sin(angle) * baseOffset;
+          drawCharacterWithProgress(char, drawX, drawY, locId);
+        });
       }
-    } else {
-      // Player is always at the center of their current location node.
-      playerDrawPos = this.locationPositions.get(playerLoc.id)
-    }
-
-    if (playerDrawPos) {
-      const opacity = getOpacity(playerLoc.id)
-      if (opacity > 0.01) {
-        ctx.globalAlpha = opacity
-
-        // Get the radius of the player's location node to match its size.
-        const connectionCount = playerLoc.neighbors ? playerLoc.neighbors.length : 0
-        const playerNodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
-
-        // Player dot pulsing glow
-        if (!this.playerMoveAnimation.isActive) {
-          const pulseRadius = playerNodeRadius + (8 / scale) * this.currentPulseValue
-          ctx.save()
-          ctx.fillStyle = playerColor
-          ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
-          ctx.beginPath()
-          ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-          ctx.globalAlpha = opacity // Restore opacity
-        }
-
-        // Draw the main player dot
-        ctx.fillStyle = playerColor
-        ctx.beginPath()
-        ctx.arc(playerDrawPos.x, playerDrawPos.y, playerNodeRadius, 0, Math.PI * 2)
-        ctx.fill()
-
-        // Add clickable area for the player
-        const screenX = playerDrawPos.x * scale + translateX
-        const screenY = playerDrawPos.y * scale + translateY
-        this.minimapClickableAreas.push({
-          type: 'character',
-          data: player,
-          x: screenX,
-          y: screenY,
-          radius: playerNodeRadius * scale * 2.5,
-        })
-
-        ctx.globalAlpha = 1.0
-      }
-    }
-  }
-
-  handleMinimapClick(event) {
-    if (!this.engine || !this.playerController) return
-
-    const rect = this.minimapCanvas.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
-
-    let clickedArea = null
-
-    // Find the topmost clickable area. Iterate backwards as characters are added last.
-    for (const area of this.minimapClickableAreas.slice().reverse()) {
-      const distanceSq = Math.pow(x - area.x, 2) + Math.pow(y - area.y, 2)
-      if (distanceSq < Math.pow(area.radius, 2)) {
-        clickedArea = area
-        break
-      }
-    }
-
-    if (!clickedArea) return
-
-    if (clickedArea.type === 'character') {
-      this.openCharacterTab(clickedArea.data)
-      return
-    }
-
-    if (clickedArea.type === 'location') {
-      const playerGeoAgent = this.engine.player.getAgent('geo')
-      const currentLoc = playerGeoAgent.location
-      const targetLoc = clickedArea.data
-
-      if (currentLoc.id === targetLoc.id) return // Already there
-
-      // Check for direct connection
-      const connectedLocations = currentLoc.neighbors || []
-      const isConnected = connectedLocations.some(
-        (loc) => loc.id === targetLoc.id,
-      )
-
-      if (isConnected) {
-        // A path of length 2 (current, target) will result in a single move.
-        this.playerController.startAutopilot([currentLoc, targetLoc])
-      }
-      // If not connected, do nothing as per requirement.
-    }
-  }
-
-  handleTabClick(event) {
-    const tab = event.target.closest('.character-tab')
-    if (!tab) return
-    const characterId = tab.dataset.characterId
-    if (event.target.matches('.close-tab-button'))
-      this.closeCharacterTab(characterId)
-    else this.switchTab(characterId)
-  }
-
-  openCharacterTab(character, isClosable = true) {
-    if (character.id === this.engine.player.id) {
-      isClosable = false
-    }
-
-    if (this.activeCharacterTabs.has(character.id)) {
-      this.switchTab(character.id)
-      return
-    }
-
-    // Limit non-player tabs to 2
-    if (character.id !== this.engine.player.id) {
-      const npcTabs = Array.from(this.activeCharacterTabs).filter(
-        (id) => id !== this.engine.player.id,
-      )
-      if (npcTabs.length >= 2) {
-        const oldestNpcTabId = npcTabs[0]
-        this.closeCharacterTab(oldestNpcTabId)
-      }
-    }
-
-    this.activeCharacterTabs.add(character.id)
-
-    const tabEl =
-      this.templates.characterTab.content.cloneNode(true).firstElementChild
-    tabEl.dataset.characterId = character.id
-    tabEl.querySelector('.tab-name').textContent = character.name
-    if (!isClosable) tabEl.querySelector('.close-tab-button').remove()
-    this.characterTabs.appendChild(tabEl)
-
-    const contentEl =
-      this.templates.characterContent.content.cloneNode(true).firstElementChild
-    contentEl.dataset.characterId = character.id
-    this.characterTabContent.appendChild(contentEl)
-
-    this.updateCharacterInfoPanel(character)
-    this.switchTab(character.id)
-  }
-
-  closeCharacterTab(characterId) {
-    this.activeCharacterTabs.delete(characterId)
-    const tab = this.characterTabs.querySelector(
-      `[data-character-id="${characterId}"]`,
-    )
-    const content = this.characterTabContent.querySelector(
-      `[data-character-id="${characterId}"]`,
-    )
-    const wasActive = tab && tab.classList.contains('active')
-    if (tab) tab.remove()
-    if (content) content.remove()
-    if (wasActive && this.activeCharacterTabs.size > 0)
-      this.switchTab(this.engine.player.id)
-  }
-
-  switchTab(characterId) {
-    this.characterTabs
-      .querySelectorAll('.character-tab')
-      .forEach((t) =>
-        t.classList.toggle('active', t.dataset.characterId === characterId),
-      )
-    this.characterTabContent
-      .querySelectorAll('.content-pane')
-      .forEach((p) =>
-        p.classList.toggle('active', p.dataset.characterId === characterId),
-      )
-  }
-
-  updateCharacterInfoPanel(character) {
-    const contentPane = this.characterTabContent.querySelector(
-      `.content-pane[data-character-id="${character.id}"]`,
-    )
-    if (!contentPane) return
-    contentPane.querySelector('.char-info-name').textContent = character.name
-    const propertiesContainer = contentPane.querySelector(
-      '.char-property-groups',
-    )
-    propertiesContainer.innerHTML = ''
-
-    const groups = new Map()
-    for (const agent of character.agents.values()) {
-      // The time system name is hardcoded here for translation simplicity.
-      const agentProps = agent.getDisplayProperties()
-      if (!agentProps) continue
-      for (const groupData of agentProps) {
-        if (!groups.has(groupData.systemName))
-          groups.set(groupData.systemName, [])
-        groups.get(groupData.systemName).push(...groupData.properties)
-      }
-    }
-
-    for (const [systemName, properties] of groups.entries()) {
-      if (properties.length === 0) continue
-      const groupEl =
-        this.templates.propertyGroup.content.cloneNode(true).firstElementChild
-      groupEl.querySelector('.property-group-title').textContent = systemName
-      const groupContent = groupEl.querySelector('.property-group-content')
-      for (const prop of properties) {
-        const itemEl =
-          this.templates.infoItem.content.cloneNode(true).firstElementChild
-        itemEl.querySelector('.key').textContent = prop.key
-        itemEl.querySelector('.value').textContent = prop.value
-        groupContent.appendChild(itemEl)
-      }
-      propertiesContainer.appendChild(groupEl)
-    }
-  }
-
-  updateAllCharacterTabs() {
-    this.activeCharacterTabs.forEach((charId) => {
-      const character = this.engine.characters.find((c) => c.id === charId)
-      if (character) this.updateCharacterInfoPanel(character)
-    })
+    });
   }
 }

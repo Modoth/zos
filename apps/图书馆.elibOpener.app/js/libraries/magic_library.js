@@ -98,7 +98,21 @@ export const libraryData = {
       renamedItem: '已将 {0} 重铸为 {1}。',
       modifiedItem: '已为 {0} 附加了新的魔力。',
       invalidJson: '无效的符文格式。',
+      enterReadingProgress: '输入当前研读进度（例如：50%）：',
+      overallReadingProgress: '总研读进度',
+      notStarted: '未开始'
     },
+  },
+  timeFormatter: (totalTicks) => {
+    const ticksPerMinute = 1; // 1 tick = 1 minute
+    const ticksPerHour = 60 * ticksPerMinute;
+    const ticksPerDay = 24 * ticksPerHour;
+
+    const day = Math.floor(totalTicks / ticksPerDay) + 1;
+    const hour = Math.floor((totalTicks % ticksPerDay) / ticksPerHour);
+    const minute = Math.floor((totalTicks % ticksPerHour) / ticksPerMinute);
+
+    return `纪元 ${day}, 奥术时 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   },
   template: {
     world: {

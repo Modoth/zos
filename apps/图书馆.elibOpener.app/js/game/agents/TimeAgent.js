@@ -16,16 +16,23 @@ export class TimeAgent extends Agent {
         if (!this.timeSystem) return [];
 
         const totalTicks = this.timeSystem.ticks;
-        const ticksPerMinute = 1; // 1 tick = 1 minute
-        const ticksPerHour = 60 * ticksPerMinute;
-        const ticksPerDay = 24 * ticksPerHour;
 
-        const day = Math.floor(totalTicks / ticksPerDay) + 1;
-        const hour = Math.floor((totalTicks % ticksPerDay) / ticksPerHour);
-        const minute = Math.floor((totalTicks % ticksPerHour) / ticksPerMinute);
-        
-        const timeString = `Day ${day}, ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-        
+        // Access engine via timeSystem's engine reference
+        let timeString;
+        if (this.timeSystem.engine.libraryData.timeFormatter) {
+            timeString = this.timeSystem.engine.libraryData.timeFormatter(totalTicks);
+        } else {
+            const ticksPerMinute = 1; // 1 tick = 1 minute
+            const ticksPerHour = 60 * ticksPerMinute;
+            const ticksPerDay = 24 * ticksPerHour;
+
+            const day = Math.floor(totalTicks / ticksPerDay) + 1;
+            const hour = Math.floor((totalTicks % ticksPerDay) / ticksPerHour);
+            const minute = Math.floor((totalTicks % ticksPerHour) / ticksPerMinute);
+            
+            timeString = `Day ${day}, ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        }
+
         return [
             {
                 systemName: t('timeSystem', 'Time'),

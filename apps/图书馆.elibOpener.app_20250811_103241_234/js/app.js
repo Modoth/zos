@@ -21,6 +21,7 @@ export class App {
     this.characterTabs = document.getElementById('character-tabs')
     this.characterTabContent = document.getElementById('character-tab-content')
     this.topHeader = document.getElementById('topHeader')
+    this.topHeaderTitle = document.getElementById('topHeaderTitle')
     this.themeStyleLink = document.getElementById('theme-style')
 
     // Input Overlays
@@ -107,6 +108,9 @@ export class App {
       const fallback = element.textContent
       element.textContent = t(key, fallback)
     })
+    this.topHeaderTitle.innerText = libraryData.title
+      ? ` - ${libraryData.title}`
+      : ''
   }
 
   addEventListeners() {
@@ -181,6 +185,8 @@ export class App {
           const json = new TextDecoder().decode(buffer)
           loadedData = JSON.parse(json)
         }
+        const filePath = await $file.path()
+        loadedData.fileName = filePath.split('/').pop().split('.')[0]
       } catch (e) {
         console.warn('Could not read or parse game data file.', e)
       }
@@ -233,7 +239,10 @@ export class App {
 
     // Make sure to remove old listener to avoid memory leaks and multiple triggers
     if (this._librarySelectionHandler) {
-      this.libraryListEl.removeEventListener('click', this._librarySelectionHandler)
+      this.libraryListEl.removeEventListener(
+        'click',
+        this._librarySelectionHandler,
+      )
     }
 
     this._librarySelectionHandler = async (e) => {
@@ -321,6 +330,8 @@ export class App {
     const libraryData = {
       id: data.libraryId,
       name: loadedLibraryData.name,
+      title: data.fileName,
+      readerConfig: loadedLibraryData.reader,
       locales: loadedLibraryData.locales,
       world: data.world,
       items: data.items,
@@ -362,6 +373,7 @@ export class App {
     this.librarySelectionOverlay.classList.add('hidden')
     this.appContainer.classList.remove('hidden')
 
+    this.readerConfig = libraryData.readerConfig
     this.setupStaticUI(libraryData)
     this._commonGameSetup()
 
@@ -444,7 +456,22 @@ export class App {
       this.bookReaderIframe.src = 'about:blank'
       delete this.bookReaderIframe.srcdoc
 
-      if (book.meta && book.meta.url) {
+      if (book.meta.id) {
+        let id = book.meta.id
+        if (this.readerConfig?.themes) {
+          try {
+            const ids = JSON.parse(id)
+            if (typeof ids[ids.length - 1] !== 'object') {
+              ids.push({})
+            }
+            const cfg = ids[ids.length - 1]
+            cfg.args = cfg.args ?? {}
+            cfg.args.themes = this.readerConfig.themes
+            id = JSON.stringify(ids)
+          } catch (error) {}
+          this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
+        }
+      } else if (book.meta && book.meta.url) {
         this.bookReaderIframe.src = book.meta.url
       } else if (book.meta.content) {
         this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
@@ -459,9 +486,8 @@ export class App {
 
       const cleanup = () => {
         this.bookReaderOverlay.classList.add('hidden')
-        // Reset iframe to stop any loading/scripts
         this.bookReaderIframe.src = 'about:blank'
-        this.bookReaderIframe.srcdoc = ''
+        delete this.bookReaderIframe.srcdoc
         this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
       }
 
@@ -608,101 +634,107 @@ export class App {
   }
 
   calculateMinimapLayout() {
-    if (!this.engine || !this.engine.systems.get('geo')) return;
-    const { world } = this.engine.systems.get('geo');
-    if (world.length === 0) return;
+    if (!this.engine || !this.engine.systems.get('geo')) return
+    const { world } = this.engine.systems.get('geo')
+    if (world.length === 0) return
 
-    this.locationPositions.clear();
+    this.locationPositions.clear()
 
-    const nodes = world.map(loc => ({
+    const nodes = world.map((loc) => ({
       id: loc.id,
       loc: loc,
       x: Math.random() * 1000 - 500, // Random initial positions
       y: Math.random() * 1000 - 500,
       vx: 0,
       vy: 0,
-    }));
-    const nodeMap = new Map(nodes.map(n => [n.id, n]));
+    }))
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]))
 
     // --- Simulation Constants ---
-    const iterations = 300;
-    const kRepel = 250000; // Repulsion strength
-    const kAttract = 0.05;  // Attraction strength (spring constant)
-    const idealDist = 250;  // Ideal distance for springs
-    const damping = 0.85;   // Slows down movement over time
+    const iterations = 300
+    const kRepel = 250000 // Repulsion strength
+    const kAttract = 0.05 // Attraction strength (spring constant)
+    const idealDist = 250 // Ideal distance for springs
+    const damping = 0.85 // Slows down movement over time
 
     // --- Simulation Loop ---
     for (let i = 0; i < iterations; i++) {
-        nodes.forEach(n => { n.fx = 0; n.fy = 0; });
+      nodes.forEach((n) => {
+        n.fx = 0
+        n.fy = 0
+      })
 
-        // 1. Calculate Repulsive Forces (Coulomb's Law)
-        for (let j = 0; j < nodes.length; j++) {
-            for (let k = j + 1; k < nodes.length; k++) {
-                const nodeA = nodes[j];
-                const nodeB = nodes[k];
-                const dx = nodeA.x - nodeB.x;
-                const dy = nodeA.y - nodeB.y;
-                let distSq = dx * dx + dy * dy;
-                if (distSq < 1) distSq = 1;
-                const dist = Math.sqrt(distSq);
+      // 1. Calculate Repulsive Forces (Coulomb's Law)
+      for (let j = 0; j < nodes.length; j++) {
+        for (let k = j + 1; k < nodes.length; k++) {
+          const nodeA = nodes[j]
+          const nodeB = nodes[k]
+          const dx = nodeA.x - nodeB.x
+          const dy = nodeA.y - nodeB.y
+          let distSq = dx * dx + dy * dy
+          if (distSq < 1) distSq = 1
+          const dist = Math.sqrt(distSq)
 
-                const force = kRepel / distSq;
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
+          const force = kRepel / distSq
+          const fx = (dx / dist) * force
+          const fy = (dy / dist) * force
 
-                nodeA.fx += fx;
-                nodeA.fy += fy;
-                nodeB.fx -= fx;
-                nodeB.fy -= fy;
-            }
+          nodeA.fx += fx
+          nodeA.fy += fy
+          nodeB.fx -= fx
+          nodeB.fy -= fy
         }
+      }
 
-        // 2. Calculate Attractive Forces (Hooke's Law)
-        for (const nodeA of nodes) {
-            (nodeA.loc.neighbors || []).forEach(neighborLoc => {
-                const nodeB = nodeMap.get(neighborLoc.id);
-                if (!nodeB) return;
+      // 2. Calculate Attractive Forces (Hooke's Law)
+      for (const nodeA of nodes) {
+        ;(nodeA.loc.neighbors || []).forEach((neighborLoc) => {
+          const nodeB = nodeMap.get(neighborLoc.id)
+          if (!nodeB) return
 
-                const dx = nodeB.x - nodeA.x;
-                const dy = nodeB.y - nodeA.y;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const dx = nodeB.x - nodeA.x
+          const dy = nodeB.y - nodeA.y
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1
 
-                const force = kAttract * (dist - idealDist);
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
+          const force = kAttract * (dist - idealDist)
+          const fx = (dx / dist) * force
+          const fy = (dy / dist) * force
 
-                nodeA.fx += fx;
-                nodeA.fy += fy;
-            });
-        }
+          nodeA.fx += fx
+          nodeA.fy += fy
+        })
+      }
 
-        // 3. Update Positions
-        for (const node of nodes) {
-            node.vx = (node.vx + node.fx) * damping;
-            node.vy = (node.vy + node.fy) * damping;
-            node.x += node.vx;
-            node.y += node.vy;
-        }
+      // 3. Update Positions
+      for (const node of nodes) {
+        node.vx = (node.vx + node.fx) * damping
+        node.vy = (node.vy + node.fy) * damping
+        node.x += node.vx
+        node.y += node.vy
+      }
     }
 
     // --- Center the graph --- //
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    nodes.forEach(node => {
-        minX = Math.min(minX, node.x);
-        maxX = Math.max(maxX, node.x);
-        minY = Math.min(minY, node.y);
-        maxY = Math.max(maxY, node.y);
-    });
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity
+    nodes.forEach((node) => {
+      minX = Math.min(minX, node.x)
+      maxX = Math.max(maxX, node.x)
+      minY = Math.min(minY, node.y)
+      maxY = Math.max(maxY, node.y)
+    })
 
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    
-    nodes.forEach(node => {
+    const centerX = (minX + maxX) / 2
+    const centerY = (minY + maxY) / 2
+
+    nodes.forEach((node) => {
       this.locationPositions.set(node.id, {
         x: node.x - centerX,
         y: node.y - centerY,
-      });
-    });
+      })
+    })
   }
 
   animatePulse(timestamp) {
@@ -755,7 +787,10 @@ export class App {
 
     if (locationChanged) {
       const oldPlayerLoc = geoSystem.locationMap.get(this.lastPlayerLocationId)
-      const oldVisible = this._calculateVisibleLocations(oldPlayerLoc, geoSystem)
+      const oldVisible = this._calculateVisibleLocations(
+        oldPlayerLoc,
+        geoSystem,
+      )
       const newVisible = this._calculateVisibleLocations(playerLoc, geoSystem)
 
       this.minimapAnimation.fadingInLocs = new Set(
@@ -843,7 +878,10 @@ export class App {
     if (width === 0 || height === 0)
       return { scale: 1, translateX: 0, translateY: 0 }
 
-    const visibleLocations = this._calculateVisibleLocations(centerLoc, geoSystem)
+    const visibleLocations = this._calculateVisibleLocations(
+      centerLoc,
+      geoSystem,
+    )
 
     let minX = Infinity,
       maxX = -Infinity,
@@ -901,7 +939,10 @@ export class App {
     const playerLoc = player.getAgent('geo')?.location
     if (!playerLoc) return
 
-    const finalVisibleSet = this._calculateVisibleLocations(playerLoc, geoSystem)
+    const finalVisibleSet = this._calculateVisibleLocations(
+      playerLoc,
+      geoSystem,
+    )
     const easeInOutProgress = -(Math.cos(Math.PI * animationProgress) - 1) / 2
 
     const getOpacity = (locId) => {
@@ -931,8 +972,22 @@ export class App {
       computedStyle.getPropertyValue('--tft-gold').trim() || '#ffd700'
     const textLightColor =
       computedStyle.getPropertyValue('--tft-text-light').trim() || '#f0e8d0'
-    const blueGlowColor =
-      computedStyle.getPropertyValue('--tft-blue-glow').trim() || '#70a0ff'
+    const connectionColor =
+      computedStyle.getPropertyValue('--tft-minimap-connection-color').trim() ||
+      'rgba(112, 160, 255, 0.3)'
+    const playerColor =
+      computedStyle.getPropertyValue('--tft-player-color').trim() || goldColor
+    const npcFallbackColor =
+      computedStyle.getPropertyValue('--tft-npc-color').trim() || '#e74c3c'
+    const npcAiColor =
+      computedStyle.getPropertyValue('--tft-npc-ai-color').trim() ||
+      npcFallbackColor
+    const npcStaticColor =
+      computedStyle.getPropertyValue('--tft-npc-static-color').trim() ||
+      npcFallbackColor
+    const shadowColor =
+      computedStyle.getPropertyValue('--tft-minimap-shadow-color').trim() ||
+      'rgba(0, 0, 0, 0.9)'
 
     // --- Draw Scene ---
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -960,15 +1015,15 @@ export class App {
         if (connOpacity < 0.01) return
 
         const connectionCount1 = loc.neighbors ? loc.neighbors.length : 0
-        const nodeRadius1 = baseNodeRadius * (1 + 0.1 * connectionCount1)
+        const nodeRadius1 = baseNodeRadius * (1 + 0.125 * connectionCount1)
         const connectionCount2 = neighbor.neighbors
           ? neighbor.neighbors.length
           : 0
-        const nodeRadius2 = baseNodeRadius * (1 + 0.1 * connectionCount2)
+        const nodeRadius2 = baseNodeRadius * (1 + 0.125 * connectionCount2)
         ctx.lineWidth = Math.min(nodeRadius1, nodeRadius2) / 3
 
         ctx.globalAlpha = connOpacity
-        ctx.strokeStyle = 'rgba(112, 160, 255, 0.3)'
+        ctx.strokeStyle = connectionColor
         ctx.beginPath()
         ctx.moveTo(pos.x, pos.y)
         ctx.lineTo(
@@ -996,27 +1051,14 @@ export class App {
 
       // Calculate node radius based on connections
       const connectionCount = loc.neighbors ? loc.neighbors.length : 0
-      const nodeRadius = baseNodeRadius * (1 + 0.1 * connectionCount)
+      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
 
-      // Player location pulsing glow
-      if (playerLoc.id === loc.id && !this.playerMoveAnimation.isActive) {
-        const pulseRadius = nodeRadius + (8 / scale) * this.currentPulseValue
-        ctx.save()
-        ctx.fillStyle = goldColor
-        ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
-        ctx.beginPath()
-        ctx.arc(pos.x, pos.y, pulseRadius, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.restore()
-        ctx.globalAlpha = opacity
-      }
-
-      ctx.fillStyle = playerLoc.id === loc.id ? goldColor : textLightColor
+      ctx.fillStyle = textLightColor
       ctx.beginPath()
       ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2)
       ctx.fill()
 
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)'
+      ctx.shadowColor = shadowColor
       ctx.shadowBlur = 6 / scale
       ctx.fillStyle = textLightColor
       ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 12 / scale))
@@ -1038,18 +1080,28 @@ export class App {
 
     const charDotRadius = 5 / scale
 
-    const drawCharAt = (char, drawX, drawY, locIdForOpacity) => {
+    // This function will now ONLY be used for non-player characters.
+    const drawNpcAt = (char, drawX, drawY, locIdForOpacity) => {
       const locOpacity = getOpacity(locIdForOpacity)
-      if (locOpacity < 0.01 && char !== player) return
+      if (locOpacity < 0.01) return
 
-      ctx.globalAlpha = char === player ? 1.0 : locOpacity
-      ctx.fillStyle = char === player ? blueGlowColor : '#e74c3c'
+      ctx.globalAlpha = locOpacity
+
+      let color = npcFallbackColor
+      const controllerKey = Array.from(char.agents.keys()).find((key) =>
+        key.startsWith('controller.'),
+      )
+
+      if (controllerKey === 'controller.ai') {
+        color = npcAiColor
+      } else if (controllerKey === 'controller.static') {
+        color = npcStaticColor
+      }
+
+      ctx.fillStyle = color
       ctx.beginPath()
       ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = '#121218'
-      ctx.lineWidth = 2 / scale
-      ctx.stroke()
       ctx.globalAlpha = 1.0
 
       const screenX = drawX * scale + translateX
@@ -1081,26 +1133,25 @@ export class App {
       if (!layoutPos) return
 
       const loc = geoSystem.locationMap.get(locId)
-      const connectionCount = loc ? (loc.neighbors ? loc.neighbors.length : 0) : 0
-      const nodeRadius = baseNodeRadius * (1 + 0.1 * connectionCount)
+      const connectionCount = loc
+        ? loc.neighbors
+          ? loc.neighbors.length
+          : 0
+        : 0
+      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
       const baseOffset = nodeRadius + charDotRadius + 4 / scale
 
-      if (charsInLoc.length === 1) {
-        drawCharAt(charsInLoc[0], layoutPos.x, layoutPos.y, locId)
-      } else {
-        const angleStep = (Math.PI * 2) / charsInLoc.length
-        charsInLoc.forEach((char, i) => {
-          const angle = Math.PI / 4 + i * angleStep
-          const drawX = layoutPos.x + Math.cos(angle) * baseOffset
-          const drawY = layoutPos.y + Math.sin(angle) * baseOffset
-          drawCharAt(char, drawX, drawY, locId)
-        })
-      }
+      const angleStep = (Math.PI * 2) / charsInLoc.length
+      charsInLoc.forEach((char, i) => {
+        const angle = Math.PI / 4 + i * angleStep
+        const drawX = layoutPos.x + Math.cos(angle) * baseOffset
+        const drawY = layoutPos.y + Math.sin(angle) * baseOffset
+        drawNpcAt(char, drawX, drawY, locId)
+      })
     })
 
-    // Draw the PLAYER character separately for animation purposes
+    // Draw the PLAYER character separately as the 'current location' marker
     let playerDrawPos
-    let playerDrawLocId
     if (this.playerMoveAnimation.isActive) {
       const moveProgress = Math.min(
         (performance.now() - this.playerMoveAnimation.startTime) /
@@ -1113,38 +1164,61 @@ export class App {
         x: from.x + (to.x - from.x) * moveProgress,
         y: from.y + (to.y - from.y) * moveProgress,
       }
-      playerDrawLocId = playerLoc.id
     } else {
-      const playerLayoutPos = this.locationPositions.get(playerLoc.id)
-      if (playerLayoutPos) {
-        const otherCharsInLoc = (charactersByLocation.get(playerLoc.id) || []).filter(
-          (c) => c !== player,
-        )
-        // If player is alone, draw at center. Otherwise, find a cluster spot.
-        if (otherCharsInLoc.length === 0) {
-          playerDrawPos = playerLayoutPos
-        } else {
-          const totalChars = otherCharsInLoc.length + 1
-          const angleStep = (Math.PI * 2) / totalChars
-          const angle = Math.PI / 4 + otherCharsInLoc.length * angleStep
-
-          const loc = geoSystem.locationMap.get(playerLoc.id)
-          const connectionCount =
-            loc ? (loc.neighbors ? loc.neighbors.length : 0) : 0
-          const nodeRadius = baseNodeRadius * (1 + 0.1 * connectionCount)
-          const baseOffset = nodeRadius + charDotRadius + 4 / scale
-
-          playerDrawPos = {
-            x: playerLayoutPos.x + Math.cos(angle) * baseOffset,
-            y: playerLayoutPos.y + Math.sin(angle) * baseOffset,
-          }
-        }
-      }
-      playerDrawLocId = playerLoc.id
+      // Player is always at the center of their current location node.
+      playerDrawPos = this.locationPositions.get(playerLoc.id)
     }
 
     if (playerDrawPos) {
-      drawCharAt(player, playerDrawPos.x, playerDrawPos.y, playerDrawLocId)
+      const opacity = getOpacity(playerLoc.id)
+      if (opacity > 0.01) {
+        ctx.globalAlpha = opacity
+
+        // Get the radius of the player's location node to match its size.
+        const connectionCount = playerLoc.neighbors
+          ? playerLoc.neighbors.length
+          : 0
+        const playerNodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
+
+        // Player dot pulsing glow
+        if (!this.playerMoveAnimation.isActive) {
+          const pulseRadius =
+            playerNodeRadius + (8 / scale) * this.currentPulseValue
+          ctx.save()
+          ctx.fillStyle = playerColor
+          ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
+          ctx.beginPath()
+          ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+          ctx.globalAlpha = opacity // Restore opacity
+        }
+
+        // Draw the main player dot
+        ctx.fillStyle = playerColor
+        ctx.beginPath()
+        ctx.arc(
+          playerDrawPos.x,
+          playerDrawPos.y,
+          playerNodeRadius,
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+
+        // Add clickable area for the player
+        const screenX = playerDrawPos.x * scale + translateX
+        const screenY = playerDrawPos.y * scale + translateY
+        this.minimapClickableAreas.push({
+          type: 'character',
+          data: player,
+          x: screenX,
+          y: screenY,
+          radius: playerNodeRadius * scale * 2.5,
+        })
+
+        ctx.globalAlpha = 1.0
+      }
     }
   }
 
