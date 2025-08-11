@@ -420,7 +420,9 @@ export class BuildAgent extends Agent {
                         '',   // content
                         meta  // meta
                     );
-                    target.getAgent('item').backpack.push(newItem);
+                    const itemAgent = target.getAgent('item');
+                    itemAgent.backpack.push(newItem);
+                    itemAgent._updateCharacterProgress();
 
                     // Add item definition to libraryData for persistence
                     engine.libraryData.items[itemId] = { name, isUsable: true, meta };
@@ -455,6 +457,7 @@ export class BuildAgent extends Agent {
                     const index = itemAgent.backpack.findIndex(i => i.id === targetItem.id);
                     if (index > -1) {
                         itemAgent.backpack.splice(index, 1);
+                        itemAgent._updateCharacterProgress();
                         return t('removedItem', 'Removed {0} from {1}.', targetItem.name, targetChar.name);
                     }
                     return '';

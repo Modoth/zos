@@ -11,6 +11,7 @@ export class AsyncController {
     recalculateMinimapLayoutCallback,
     promptForTextCallback,
     promptForTableCallback,
+    promptForSliderCallback,
     buttonTemplate
   ) {
     this.outputEl = outputEl;
@@ -23,6 +24,7 @@ export class AsyncController {
     this.recalculateMinimapLayout = recalculateMinimapLayoutCallback || (() => {});
     this.promptForText = promptForTextCallback || (() => Promise.resolve(null));
     this.promptForTable = promptForTableCallback || (() => Promise.resolve(null));
+    this.promptForSlider = promptForSliderCallback || (() => Promise.resolve(null));
     this.BREADCRUMB_CLICK_SYMBOL = Symbol('BREADCRUMB_CLICK');
     this.lastBreadcrumbs = null;
     this.currentMenuState = { view: 'SYSTEMS' };

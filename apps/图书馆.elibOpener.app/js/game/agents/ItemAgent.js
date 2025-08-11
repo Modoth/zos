@@ -15,6 +15,24 @@ export class ItemAgent extends Agent {
   constructor(character) {
     super(character);
     this.backpack = [];
+    this._updateCharacterProgress();
+  }
+
+  _updateCharacterProgress() {
+    if (this.backpack.length === 0) {
+        this.character.averageItemProgress = null;
+        return;
+    }
+
+    let totalProgress = 0;
+    for (const item of this.backpack) {
+        if (item.meta && typeof item.meta.progress !== 'undefined') {
+            totalProgress += item.meta.progress;
+        }
+    }
+    
+    const totalItems = this.backpack.length;
+    this.character.averageItemProgress = Math.round(totalProgress / totalItems);
   }
 
   getAvailableActions(engine) {
@@ -110,6 +128,7 @@ export class ItemAgent extends Agent {
         execute: (engine, character, params) => {
             character.isReading = true;
             const item = params.item;
+            const agent = this;
             return {
                 type: 'read',
                 book: item,
@@ -136,7 +155,9 @@ export class ItemAgent extends Agent {
                             engine.libraryData.items[item.id].meta.progress = progress;
                         }
 
+                        agent._updateCharacterProgress();
                         playerController.displayMessage(t('progressSaved', 'Progress for "{0}" saved as {1}%.', item.name, progress));
+                        playerController.updateUI();
                     }
                 }
             };
@@ -175,6 +196,10 @@ export class ItemAgent extends Agent {
       
       const [transferredItem] = fromAgent.backpack.splice(index, 1);
       toAgent.backpack.push(transferredItem);
+
+      fromAgent._updateCharacterProgress();
+      toAgent._updateCharacterProgress();
+
       return true;
   }
 
@@ -221,9 +246,7 @@ export class ItemAgent extends Agent {
       this.backpack = data.backpack.map((itemData) =>
         Item.deserialize(itemData)
       );
-      return;
-    }
-    if (data.backpackItemIds) {
+    } else if (data.backpackItemIds) {
       const itemSystem = context.itemSystem;
       if (!itemSystem) {
         console.error('Item system not provided during deserialization');
@@ -255,5 +278,6 @@ export class ItemAgent extends Agent {
         })
         .filter(Boolean);
     }
+    this._updateCharacterProgress();
   }
 }

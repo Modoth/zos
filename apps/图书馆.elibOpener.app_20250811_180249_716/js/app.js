@@ -74,6 +74,15 @@ export class App {
     this.tableInputCancelBtn = document.getElementById('table-input-cancel')
     this.tableInputSubmitBtn = document.getElementById('table-input-submit')
 
+    this.sliderInputOverlay = document.getElementById('slider-input-overlay')
+    this.sliderInputTitle = document.getElementById('slider-input-title')
+    this.sliderInputField = document.getElementById('slider-input-field')
+    this.sliderInputValueLabel = document.getElementById(
+      'slider-input-value-label',
+    )
+    this.sliderInputCancelBtn = document.getElementById('slider-input-cancel')
+    this.sliderInputSubmitBtn = document.getElementById('slider-input-submit')
+
     // Templates
     this.templates = {
       characterContent: document.getElementById('character-content-template'),
@@ -395,6 +404,7 @@ export class App {
       this.recalculateMinimapLayout.bind(this),
       this.promptForText.bind(this),
       this.promptForTable.bind(this),
+      this.promptForSlider.bind(this),
       this.templates.actionButton,
     )
   }
@@ -517,7 +527,7 @@ export class App {
     const closeHandler = () => {
       cleanup()
       if (onComplete) {
-        onComplete();
+        onComplete()
       }
     }
 
@@ -641,6 +651,41 @@ export class App {
       this.tableInputCancelBtn.addEventListener('click', cancelHandler)
       this.tableInputAddRowBtn.addEventListener('click', addRowHandler)
       this.tableInputContent.addEventListener('click', contentClickHandler)
+    })
+  }
+
+  async promptForSlider(title, defaultValue = 50) {
+    return new Promise((resolve) => {
+      this.sliderInputTitle.textContent = title
+      this.sliderInputField.value = defaultValue
+      this.sliderInputValueLabel.textContent = `${defaultValue}%`
+      this.sliderInputOverlay.classList.remove('hidden')
+      this.sliderInputField.focus()
+
+      const updateLabel = () => {
+        this.sliderInputValueLabel.textContent = `${this.sliderInputField.value}%`
+      }
+
+      const cleanup = () => {
+        this.sliderInputOverlay.classList.add('hidden')
+        this.sliderInputSubmitBtn.removeEventListener('click', submitHandler)
+        this.sliderInputCancelBtn.removeEventListener('click', cancelHandler)
+        this.sliderInputField.removeEventListener('input', updateLabel)
+      }
+
+      const submitHandler = () => {
+        cleanup()
+        resolve(parseInt(this.sliderInputField.value, 10))
+      }
+
+      const cancelHandler = () => {
+        cleanup()
+        resolve(null)
+      }
+
+      this.sliderInputField.addEventListener('input', updateLabel)
+      this.sliderInputSubmitBtn.addEventListener('click', submitHandler)
+      this.sliderInputCancelBtn.addEventListener('click', cancelHandler)
     })
   }
 
@@ -1326,7 +1371,13 @@ export class App {
 
     const contentPane = this.characterInfoContainer.querySelector('.content-pane')
     if (!contentPane) return
-    contentPane.querySelector('.char-info-name').textContent = character.name
+
+    let charName = character.name
+    if (typeof character.averageItemProgress === 'number') {
+      charName += ` (${character.averageItemProgress}%)`
+    }
+    contentPane.querySelector('.char-info-name').textContent = charName
+
     const propertiesContainer = contentPane.querySelector(
       '.char-property-groups',
     )

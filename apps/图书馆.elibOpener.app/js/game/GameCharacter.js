@@ -6,6 +6,9 @@ export class GameCharacter {
         this.agents = new Map(); // Key is unique string (e.g. 'geo', 'controller.ai'), value is Agent instance
         this.busyUntilTick = 0;
         this.isReading = false;
+
+        // Calculated property, not serialized. Represents average progress of items.
+        this.averageItemProgress = null;
     }
 
     addAgent(key, agent) {
@@ -57,6 +60,7 @@ export class GameCharacter {
             agents: serializedAgents,
             busyUntilTick: this.busyUntilTick,
             isReading: this.isReading
+            // Note: averageItemProgress is NOT serialized
         };
     }
 }

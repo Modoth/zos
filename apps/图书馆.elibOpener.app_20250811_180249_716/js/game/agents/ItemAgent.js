@@ -15,6 +15,24 @@ export class ItemAgent extends Agent {
   constructor(character) {
     super(character);
     this.backpack = [];
+    this._updateCharacterProgress();
+  }
+
+  _updateCharacterProgress() {
+    if (this.backpack.length === 0) {
+        this.character.averageItemProgress = null;
+        return;
+    }
+
+    let totalProgress = 0;
+    for (const item of this.backpack) {
+        if (item.meta && typeof item.meta.progress !== 'undefined') {
+            totalProgress += item.meta.progress;
+        }
+    }
+    
+    const totalItems = this.backpack.length;
+    this.character.averageItemProgress = Math.round(totalProgress / totalItems);
   }
 
   getAvailableActions(engine) {
@@ -110,6 +128,7 @@ export class ItemAgent extends Agent {
         execute: (engine, character, params) => {
             character.isReading = true;
             const item = params.item;
+            const agent = this;
             return {
                 type: 'read',
                 book: item,
@@ -119,29 +138,26 @@ export class ItemAgent extends Agent {
                     const playerController = engine.systems.get('controller').playerController;
                     playerController.displayMessage(t('finishedReading', 'You finish reading {0}.', item.name));
 
-                    const progressInput = await playerController.promptForText(
-                        t('enterReadingProgress', 'Enter your reading progress for "{0}" (%):', item.name),
-                        String(item.meta.progress || '0')
+                    const progress = await playerController.promptForSlider(
+                        t('enterReadingProgress', 'Set reading progress for "{0}":', item.name),
+                        item.meta.progress || 0
                     );
 
-                    if (progressInput !== null) {
-                        let progress = parseInt(progressInput, 10);
-                        if (!isNaN(progress) && progress >= 0 && progress <= 100) {
-                            if (!item.meta) item.meta = {};
-                            item.meta.progress = progress;
+                    if (progress !== null) {
+                        if (!item.meta) item.meta = {};
+                        item.meta.progress = progress;
 
-                            // Also update the definition for persistence
-                            if (engine.libraryData.items[item.id]) {
-                                if (!engine.libraryData.items[item.id].meta) {
-                                    engine.libraryData.items[item.id].meta = {};
-                                }
-                                engine.libraryData.items[item.id].meta.progress = progress;
+                        // Also update the definition for persistence
+                        if (engine.libraryData.items[item.id]) {
+                            if (!engine.libraryData.items[item.id].meta) {
+                                engine.libraryData.items[item.id].meta = {};
                             }
-
-                            playerController.displayMessage(t('progressSaved', 'Progress for "{0}" saved as {1}%.', item.name, progress));
-                        } else {
-                            playerController.displayMessage(t('invalidProgress', 'Invalid progress value. Must be a number between 0 and 100.'));
+                            engine.libraryData.items[item.id].meta.progress = progress;
                         }
+
+                        agent._updateCharacterProgress();
+                        playerController.displayMessage(t('progressSaved', 'Progress for "{0}" saved as {1}%.', item.name, progress));
+                        playerController.updateUI();
                     }
                 }
             };
@@ -180,6 +196,10 @@ export class ItemAgent extends Agent {
       
       const [transferredItem] = fromAgent.backpack.splice(index, 1);
       toAgent.backpack.push(transferredItem);
+
+      fromAgent._updateCharacterProgress();
+      toAgent._updateCharacterProgress();
+
       return true;
   }
 
@@ -226,9 +246,7 @@ export class ItemAgent extends Agent {
       this.backpack = data.backpack.map((itemData) =>
         Item.deserialize(itemData)
       );
-      return;
-    }
-    if (data.backpackItemIds) {
+    } else if (data.backpackItemIds) {
       const itemSystem = context.itemSystem;
       if (!itemSystem) {
         console.error('Item system not provided during deserialization');
@@ -260,5 +278,6 @@ export class ItemAgent extends Agent {
         })
         .filter(Boolean);
     }
+    this._updateCharacterProgress();
   }
 }

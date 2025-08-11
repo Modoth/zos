@@ -1072,6 +1072,12 @@ export class App {
     const shadowColor =
       computedStyle.getPropertyValue('--tft-minimap-shadow-color').trim() ||
       'rgba(0, 0, 0, 0.9)'
+    const progressBgColor =
+      computedStyle.getPropertyValue('--tft-progress-bg').trim() ||
+      'rgba(128, 128, 128, 0.3)'
+    const progressFgColor =
+      computedStyle.getPropertyValue('--tft-progress-fg').trim() ||
+      'rgba(255, 255, 255, 0.8)'
 
     // --- Draw Scene ---
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -1171,6 +1177,30 @@ export class App {
 
       ctx.globalAlpha = locOpacity
 
+      // Draw progress pie if applicable
+      if (typeof char.averageItemProgress === 'number') {
+        const progress = char.averageItemProgress / 100
+        const pieRadius = charDotRadius * 1.5
+        const startAngle = -Math.PI / 2 // Start at 12 o'clock
+        const endAngle = startAngle + progress * Math.PI * 2
+
+        // Background of pie
+        ctx.fillStyle = progressBgColor
+        ctx.beginPath()
+        ctx.arc(drawX, drawY, pieRadius, 0, Math.PI * 2)
+        ctx.fill()
+
+        // Foreground arc of pie
+        if (progress > 0) {
+          ctx.fillStyle = progressFgColor
+          ctx.beginPath()
+          ctx.moveTo(drawX, drawY)
+          ctx.arc(drawX, drawY, pieRadius, startAngle, endAngle)
+          ctx.closePath()
+          ctx.fill()
+        }
+      }
+
       let color = npcFallbackColor
       const controllerKey = Array.from(char.agents.keys()).find((key) =>
         key.startsWith('controller.'),
@@ -1264,31 +1294,95 @@ export class App {
           : 0
         const playerNodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
 
-        // Player dot pulsing glow
-        if (!this.playerMoveAnimation.isActive) {
-          const pulseRadius =
-            playerNodeRadius + (8 / scale) * this.currentPulseValue
-          ctx.save()
-          ctx.fillStyle = playerColor
-          ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
-          ctx.beginPath()
-          ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-          ctx.globalAlpha = opacity // Restore opacity
-        }
+        // Draw progress pie or solid dot
+        if (typeof player.averageItemProgress === 'number') {
+          const progress = player.averageItemProgress / 100
+          const startAngle = -Math.PI / 2
+          const endAngle = startAngle + progress * Math.PI * 2
 
-        // Draw the main player dot
-        ctx.fillStyle = playerColor
-        ctx.beginPath()
-        ctx.arc(
-          playerDrawPos.x,
-          playerDrawPos.y,
-          playerNodeRadius,
-          0,
-          Math.PI * 2,
-        )
-        ctx.fill()
+          // Pulsing glow first
+          if (!this.playerMoveAnimation.isActive) {
+            const pulseRadius =
+              playerNodeRadius + (8 / scale) * this.currentPulseValue
+            ctx.save()
+            ctx.fillStyle = playerColor
+            ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
+            ctx.beginPath()
+            ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.restore()
+            ctx.globalAlpha = opacity // Restore opacity
+          }
+
+          // Background of pie
+          ctx.fillStyle = progressBgColor
+          ctx.beginPath()
+          ctx.arc(
+            playerDrawPos.x,
+            playerDrawPos.y,
+            playerNodeRadius,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+
+          // Foreground arc of pie
+          if (progress > 0) {
+            ctx.fillStyle = progressFgColor
+            ctx.beginPath()
+            ctx.moveTo(playerDrawPos.x, playerDrawPos.y)
+            ctx.arc(
+              playerDrawPos.x,
+              playerDrawPos.y,
+              playerNodeRadius,
+              startAngle,
+              endAngle,
+            )
+            ctx.closePath()
+            ctx.fill()
+          }
+
+          // Add a border to make it distinct as the player
+          ctx.strokeStyle = playerColor
+          ctx.lineWidth = 2 / scale
+          ctx.beginPath()
+          ctx.arc(
+            playerDrawPos.x,
+            playerDrawPos.y,
+            playerNodeRadius,
+            0,
+            Math.PI * 2,
+          )
+          ctx.stroke()
+        } else {
+          // Original drawing logic for player without progress
+
+          // Player dot pulsing glow
+          if (!this.playerMoveAnimation.isActive) {
+            const pulseRadius =
+              playerNodeRadius + (8 / scale) * this.currentPulseValue
+            ctx.save()
+            ctx.fillStyle = playerColor
+            ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
+            ctx.beginPath()
+            ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.restore()
+            ctx.globalAlpha = opacity // Restore opacity
+          }
+
+          // Draw the main player dot
+          ctx.fillStyle = playerColor
+          ctx.beginPath()
+          ctx.arc(
+            playerDrawPos.x,
+            playerDrawPos.y,
+            playerNodeRadius,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+        }
 
         // Add clickable area for the player
         const screenX = playerDrawPos.x * scale + translateX
@@ -1371,7 +1465,13 @@ export class App {
 
     const contentPane = this.characterInfoContainer.querySelector('.content-pane')
     if (!contentPane) return
-    contentPane.querySelector('.char-info-name').textContent = character.name
+
+    let charName = character.name
+    if (typeof character.averageItemProgress === 'number') {
+      charName += ` (${character.averageItemProgress}%)`
+    }
+    contentPane.querySelector('.char-info-name').textContent = charName
+
     const propertiesContainer = contentPane.querySelector(
       '.char-property-groups',
     )

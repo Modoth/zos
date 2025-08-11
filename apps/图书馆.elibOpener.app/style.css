@@ -488,7 +488,7 @@ h3 {
 .slider-input-content {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 8px;
 }
 
 .slider-input-field {
@@ -498,7 +498,7 @@ h3 {
 
 .slider-input-value-label {
   font-weight: bold;
-  min-width: 4em;
+  /* min-width: 4em; */
   text-align: right;
 }
 
