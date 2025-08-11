@@ -39,35 +39,40 @@ export class AsyncController {
   }
 
   startAutopilot(path) {
-      if (!path || path.length <= 1) return;
+    if (!path || path.length <= 1) return
 
-      // Abort any pending interactive choice
-      if (this.currentChoiceResolver) {
-          this.currentChoiceResolver(null); // Resolve with null to end the interactive turn cleanly
-          this.currentChoiceResolver = null;
-      }
-      
-      this.autopilotPath = path.slice(1); // remove current location
-      this.isSingleMove = this.autopilotPath.length === 1;
-      
-      this.actionsEl.innerHTML = '';
-      if (!this.isSingleMove) {
-        const buttonClone = this.buttonTemplate.content.cloneNode(true);
-        const button = buttonClone.querySelector('button');
-        button.textContent = t('cancelAutopilot', "Cancel Autopilot");
-        button.onclick = () => this.cancelAutopilot();
-        this.actionsEl.appendChild(buttonClone);
-      }
+    // Abort any pending interactive choice
+    if (this.currentChoiceResolver) {
+      this.currentChoiceResolver(null) // Resolve with null to end the interactive turn cleanly
+      this.currentChoiceResolver = null
+    }
+
+    this.autopilotPath = path.slice(1) // remove current location
+    this.isSingleMove = this.autopilotPath.length === 1
+
+    // If it's a multi-step autopilot, clear buttons and show a cancel button.
+    // If it's a single move (e.g., from minimap click), leave the buttons as they are.
+    if (!this.isSingleMove) {
+      this.actionsEl.innerHTML = ''
+      const buttonClone = this.buttonTemplate.content.cloneNode(true)
+      const button = buttonClone.querySelector('button')
+      button.textContent = t('cancelAutopilot', 'Cancel Autopilot')
+      button.onclick = () => this.cancelAutopilot()
+      this.actionsEl.appendChild(buttonClone)
+    }
   }
 
   cancelAutopilot() {
-      if (!this.autopilotPath) return;
-      if (!this.isSingleMove) {
-          this.displayMessage(`<i>${t('autopilotCancelled', 'Autopilot cancelled.')}</i>`);
-      }
-      this.autopilotPath = null;
-      this.isSingleMove = false;
-      this.actionsEl.innerHTML = ''; // Clear cancel button
+    if (!this.autopilotPath) return
+    // Only show message and clear buttons for multi-step autopilot cancellations.
+    if (!this.isSingleMove) {
+      this.displayMessage(
+        `<i>${t('autopilotCancelled', 'Autopilot cancelled.')}</i>`,
+      )
+      this.actionsEl.innerHTML = '' // Clear cancel button
+    }
+    this.autopilotPath = null
+    this.isSingleMove = false
   }
 
   async takeTurn(character, engine) {
@@ -399,7 +404,7 @@ export class AsyncController {
                 };
             }
             break;
-
+          
         case 'PARAMETER_MULTISELECT':
             const paramName = currentState.action.parameters[currentState.paramIndex].name;
             const currentSelection = currentState.resolvedParams[paramName];

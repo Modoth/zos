@@ -199,9 +199,9 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   display: none !important;
 }
 .window.popup-window {
-  width: 600px;
+  width: 680px;
   max-height: 400px;
-  left: calc((100vw - 600px) / 2);
+  left: calc((100vw - 680px) / 2);
   top: calc((100vh - 400px) / 2);
   position: fixed;
   overflow: auto;
@@ -213,9 +213,9 @@ body:not(.fullscreen) .ui-menu-fullscreen {
 }
 .window.externalappview.popup-window {
   width: 320px;
-  --max-height: 600px;
+  --max-height: 680px;
   left: calc((100vw - 320px) / 2);
-  top: calc((100vh - 600px) / 2);
+  top: calc((100vh - 680px) / 2);
 }
 .window.popup-window.desktop {
   width: 320px;

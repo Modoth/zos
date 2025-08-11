@@ -58,6 +58,31 @@ export class App {
     this.activeCharacterTabs = new Set()
     this._librarySelectionHandler = null
 
+    // Minimap animation state
+    this.lastPlayerLocationId = null
+    this.minimapAnimation = {
+      startTime: 0,
+      duration: 400, // ms
+      isActive: false,
+      from: { scale: 1, translateX: 0, translateY: 0 },
+      to: { scale: 1, translateX: 0, translateY: 0 },
+      fadingInLocs: new Set(),
+      fadingOutLocs: new Set(),
+    }
+    this.playerMoveAnimation = {
+      startTime: 0,
+      duration: 400, // Sync with camera animation
+      isActive: false,
+      fromPos: { x: 0, y: 0 },
+      toPos: { x: 0, y: 0 },
+    }
+    this.currentMinimapTransform = { scale: 1, translateX: 0, translateY: 0 }
+    this.pulseAnimation = {
+      startTime: 0,
+      duration: 1500, // 1.5s for a full pulse
+    }
+    this.currentPulseValue = 0
+
     // Core Components
     this.engine = null
     this.playerController = null
@@ -142,6 +167,9 @@ export class App {
       )
     }
     await this.loadAndStartGame()
+
+    this.pulseAnimation.startTime = performance.now()
+    requestAnimationFrame(this.animatePulse.bind(this))
   }
 
   async loadAndStartGame() {
@@ -563,7 +591,7 @@ export class App {
     const dpr = window.devicePixelRatio || 1
 
     const cssWidth = canvas.parentElement.clientWidth
-    const cssHeight = (cssWidth * 9) / 16
+    const cssHeight = (cssWidth * 3) / 4
 
     canvas.style.width = `${cssWidth}px`
     canvas.style.height = `${cssHeight}px`
@@ -677,167 +705,467 @@ export class App {
     });
   }
 
-  drawMinimap() {
-    if (!this.engine) return;
-    const { systems, characters, player } = this.engine;
-    const geoSystem = systems.get('geo');
-    if (!geoSystem) return;
+  animatePulse(timestamp) {
+    if (!this.engine) {
+      requestAnimationFrame(this.animatePulse.bind(this))
+      return
+    }
+    const elapsed = timestamp - this.pulseAnimation.startTime
+    const progress =
+      (elapsed % this.pulseAnimation.duration) / this.pulseAnimation.duration
+    // Linear triangle wave for 0 -> 1 -> 0
+    this.currentPulseValue = progress < 0.5 ? 2 * progress : 2 * (1 - progress)
 
-    if (this.locationPositions.size === 0) {
-        this.calculateMinimapLayout();
-        if (this.locationPositions.size === 0) return;
+    // If a move animation isn't active, we need to manually trigger a redraw for the pulse
+    if (!this.minimapAnimation.isActive) {
+      this.renderMinimapScene(this.currentMinimapTransform, 1)
+    }
+    requestAnimationFrame(this.animatePulse.bind(this))
+  }
+
+  _calculateVisibleLocations(location, geoSystem) {
+    if (!location) return new Set()
+    const getConnections = (loc) => (loc ? loc.neighbors || [] : [])
+
+    const visible = new Set()
+    visible.add(location)
+    getConnections(location).forEach((l) => visible.add(l))
+    return visible
+  }
+
+  drawMinimap() {
+    if (!this.engine || this.minimapAnimation.isActive) {
+      return
     }
 
-    this.minimapClickableAreas = [];
-    const { world } = geoSystem;
-    const { minimapCanvas: canvas, minimapCtx: ctx } = this;
-    const dpr = window.devicePixelRatio || 1;
+    const { player } = this.engine
+    const geoSystem = this.engine.systems.get('geo')
+    if (!geoSystem) return
 
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    const playerLoc = player.getAgent('geo')?.location
+    if (!playerLoc) return
 
-    if (width === 0 || height === 0) return;
+    if (this.locationPositions.size === 0) {
+      this.calculateMinimapLayout()
+      if (this.locationPositions.size === 0) return
+    }
 
-    const playerLoc = player.getAgent('geo')?.location;
-    if (!playerLoc) return;
+    const locationChanged =
+      this.lastPlayerLocationId && this.lastPlayerLocationId !== playerLoc.id
 
-    const getConnections = (loc) => (loc ? loc.neighbors || [] : []);
+    if (locationChanged) {
+      const oldPlayerLoc = geoSystem.locationMap.get(this.lastPlayerLocationId)
+      const oldVisible = this._calculateVisibleLocations(oldPlayerLoc, geoSystem)
+      const newVisible = this._calculateVisibleLocations(playerLoc, geoSystem)
 
-    const visibleLocations = new Set([playerLoc]);
-    const level1 = getConnections(playerLoc);
-    level1.forEach(loc => visibleLocations.add(loc));
-    level1.forEach(locL1 => {
-        getConnections(locL1).forEach(locL2 => visibleLocations.add(locL2));
-    });
+      this.minimapAnimation.fadingInLocs = new Set(
+        [...newVisible].filter((x) => !oldVisible.has(x)).map((l) => l.id),
+      )
+      this.minimapAnimation.fadingOutLocs = new Set(
+        [...oldVisible].filter((x) => !newVisible.has(x)).map((l) => l.id),
+      )
 
-    const computedStyle = getComputedStyle(this.root);
-    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim() || '#ffd700';
-    const textLightColor = computedStyle.getPropertyValue('--tft-text-light').trim() || '#f0e8d0';
-    const blueGlowColor = computedStyle.getPropertyValue('--tft-blue-glow').trim() || '#70a0ff';
+      const animStartTime = performance.now()
 
-    // --- Calculate Transform to focus on the visible area ---
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    let visiblePositionsFound = false;
+      const fromPos = this.locationPositions.get(oldPlayerLoc.id)
+      const toPos = this.locationPositions.get(playerLoc.id)
+      if (fromPos && toPos) {
+        this.playerMoveAnimation.fromPos = fromPos
+        this.playerMoveAnimation.toPos = toPos
+        this.playerMoveAnimation.startTime = animStartTime
+        this.playerMoveAnimation.duration = this.minimapAnimation.duration
+        this.playerMoveAnimation.isActive = true
+      }
+
+      this.minimapAnimation.from = this.currentMinimapTransform
+      this.minimapAnimation.to = this.calculateMinimapTransform(playerLoc)
+      this.minimapAnimation.startTime = animStartTime
+      this.minimapAnimation.isActive = true
+
+      requestAnimationFrame(this.animateMinimap.bind(this))
+    } else {
+      const newTransform = this.calculateMinimapTransform(playerLoc)
+      this.renderMinimapScene(newTransform, 1)
+      this.currentMinimapTransform = newTransform
+    }
+
+    this.lastPlayerLocationId = playerLoc.id
+  }
+
+  animateMinimap(timestamp) {
+    if (!this.minimapAnimation.isActive) return
+
+    const elapsed = timestamp - this.minimapAnimation.startTime
+    const progress = Math.min(elapsed / this.minimapAnimation.duration, 1)
+
+    const interpolatedTransform = {
+      scale:
+        this.minimapAnimation.from.scale +
+        (this.minimapAnimation.to.scale - this.minimapAnimation.from.scale) *
+          progress,
+      translateX:
+        this.minimapAnimation.from.translateX +
+        (this.minimapAnimation.to.translateX -
+          this.minimapAnimation.from.translateX) *
+          progress,
+      translateY:
+        this.minimapAnimation.from.translateY +
+        (this.minimapAnimation.to.translateY -
+          this.minimapAnimation.from.translateY) *
+          progress,
+    }
+
+    this.renderMinimapScene(interpolatedTransform, progress)
+    this.currentMinimapTransform = interpolatedTransform
+
+    if (progress < 1) {
+      requestAnimationFrame(this.animateMinimap.bind(this))
+    } else {
+      this.minimapAnimation.isActive = false
+      this.playerMoveAnimation.isActive = false
+      this.minimapAnimation.fadingInLocs.clear()
+      this.minimapAnimation.fadingOutLocs.clear()
+      // Final draw with the exact "to" transform to ensure precision.
+      this.renderMinimapScene(this.minimapAnimation.to, 1)
+      this.currentMinimapTransform = this.minimapAnimation.to
+    }
+  }
+
+  calculateMinimapTransform(centerLoc) {
+    const { systems } = this.engine
+    const geoSystem = systems.get('geo')
+    if (!geoSystem || !centerLoc)
+      return { scale: 1, translateX: 0, translateY: 0 }
+
+    const { minimapCanvas: canvas } = this
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    if (width === 0 || height === 0)
+      return { scale: 1, translateX: 0, translateY: 0 }
+
+    const visibleLocations = this._calculateVisibleLocations(centerLoc, geoSystem)
+
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity
+    let visiblePositionsFound = false
     visibleLocations.forEach((loc) => {
-        const pos = this.locationPositions.get(loc.id);
-        if (pos) {
-            minX = Math.min(minX, pos.x);
-            maxX = Math.max(maxX, pos.x);
-            minY = Math.min(minY, pos.y);
-            maxY = Math.max(maxY, pos.y);
-            visiblePositionsFound = true;
-        }
-    });
+      const pos = this.locationPositions.get(loc.id)
+      if (pos) {
+        minX = Math.min(minX, pos.x)
+        maxX = Math.max(maxX, pos.x)
+        minY = Math.min(minY, pos.y)
+        maxY = Math.max(maxY, pos.y)
+        visiblePositionsFound = true
+      }
+    })
 
-    if (!visiblePositionsFound) return;
+    if (!visiblePositionsFound)
+      return { scale: 1, translateX: 0, translateY: 0 }
 
-    const layoutWidth = maxX - minX || 1;
-    const layoutHeight = maxY - minY || 1;
-    const PADDING = 80;
-    const scale = Math.min(Math.max(1, width - PADDING * 2) / layoutWidth, Math.max(1, height - PADDING * 2) / layoutHeight, 1.5);
+    const layoutWidth = maxX - minX || 1
+    const layoutHeight = maxY - minY || 1
+    const PADDING = 40
+    const scale = Math.min(
+      Math.max(1, width - PADDING * 2) / layoutWidth,
+      Math.max(1, height - PADDING * 2) / layoutHeight,
+      1.5,
+    )
 
-    const visibleCenterX = (minX + maxX) / 2;
-    const visibleCenterY = (minY + maxY) / 2;
-    const translateX = width / 2 - visibleCenterX * scale;
-    const translateY = height / 2 - visibleCenterY * scale;
+    const visibleCenterX = (minX + maxX) / 2
+    const visibleCenterY = (minY + maxY) / 2
+    const translateX = width / 2 - visibleCenterX * scale
+    const translateY = height / 2 - visibleCenterY * scale
+
+    return { scale, translateX, translateY }
+  }
+
+  renderMinimapScene(transform, animationProgress = 1) {
+    if (!this.engine) return
+    const { systems, characters, player } = this.engine
+    const geoSystem = systems.get('geo')
+    if (!geoSystem) return
+
+    this.minimapClickableAreas = []
+    const { minimapCanvas: canvas, minimapCtx: ctx } = this
+    const dpr = window.devicePixelRatio || 1
+
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+
+    if (width === 0 || height === 0) return
+
+    const { scale, translateX, translateY } = transform
+
+    const playerLoc = player.getAgent('geo')?.location
+    if (!playerLoc) return
+
+    const finalVisibleSet = this._calculateVisibleLocations(playerLoc, geoSystem)
+    const easeInOutProgress = -(Math.cos(Math.PI * animationProgress) - 1) / 2
+
+    const getOpacity = (locId) => {
+      if (!this.minimapAnimation.isActive) return 1.0
+
+      if (this.minimapAnimation.fadingInLocs.has(locId)) {
+        return easeInOutProgress
+      }
+      if (this.minimapAnimation.fadingOutLocs.has(locId)) {
+        return 1 - easeInOutProgress
+      }
+      if (finalVisibleSet.has(geoSystem.locationMap.get(locId))) {
+        return 1.0
+      }
+      return 0.0
+    }
+
+    const locationsToDraw = new Set()
+    finalVisibleSet.forEach((loc) => locationsToDraw.add(loc))
+    this.minimapAnimation.fadingOutLocs.forEach((locId) => {
+      const loc = geoSystem.locationMap.get(locId)
+      if (loc) locationsToDraw.add(loc)
+    })
+
+    const computedStyle = getComputedStyle(this.root)
+    const goldColor =
+      computedStyle.getPropertyValue('--tft-gold').trim() || '#ffd700'
+    const textLightColor =
+      computedStyle.getPropertyValue('--tft-text-light').trim() || '#f0e8d0'
+    const connectionColor =
+      computedStyle.getPropertyValue('--tft-minimap-connection-color').trim() ||
+      'rgba(112, 160, 255, 0.3)'
+    const playerColor =
+      computedStyle.getPropertyValue('--tft-player-color').trim() || goldColor
+    const npcFallbackColor =
+      computedStyle.getPropertyValue('--tft-npc-color').trim() || '#e74c3c'
+    const npcAiColor =
+      computedStyle.getPropertyValue('--tft-npc-ai-color').trim() ||
+      npcFallbackColor
+    const npcStaticColor =
+      computedStyle.getPropertyValue('--tft-npc-static-color').trim() ||
+      npcFallbackColor
+    const shadowColor =
+      computedStyle.getPropertyValue('--tft-minimap-shadow-color').trim() ||
+      'rgba(0, 0, 0, 0.9)'
 
     // --- Draw Scene ---
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.translate(translateX, translateY);
-    ctx.scale(scale, scale);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+    ctx.translate(translateX, translateY)
+    ctx.scale(scale, scale)
 
-    // Draw connections between visible locations
-    ctx.strokeStyle = 'rgba(112, 160, 255, 0.3)';
-    ctx.lineWidth = 2 / scale;
-    const drawnPairs = new Set();
-    visibleLocations.forEach(loc => {
-        const pos = this.locationPositions.get(loc.id);
-        if (!pos) return;
-        getConnections(loc).forEach(neighbor => {
-            if (!visibleLocations.has(neighbor)) return;
-            const neighborPos = this.locationPositions.get(neighbor.id);
-            if (!neighborPos) return;
-            const pairKey = [loc.id, neighbor.id].sort().join('--');
-            if (drawnPairs.has(pairKey)) return;
-            drawnPairs.add(pairKey);
-            ctx.beginPath();
-            ctx.moveTo(pos.x, pos.y);
-            ctx.lineTo(neighborPos.x, neighborPos.y);
-            ctx.stroke();
-        });
-    });
+    const baseNodeRadius = 6 / scale
+
+    // Draw connections
+    const drawnPairs = new Set()
+    locationsToDraw.forEach((loc) => {
+      const pos = this.locationPositions.get(loc.id)
+      if (!pos) return
+      ;(loc.neighbors || []).forEach((neighbor) => {
+        if (!locationsToDraw.has(neighbor)) return
+
+        const pairKey = [loc.id, neighbor.id].sort().join('--')
+        if (drawnPairs.has(pairKey)) return
+        drawnPairs.add(pairKey)
+
+        const opacity1 = getOpacity(loc.id)
+        const opacity2 = getOpacity(neighbor.id)
+        const connOpacity = Math.min(opacity1, opacity2)
+        if (connOpacity < 0.01) return
+
+        const connectionCount1 = loc.neighbors ? loc.neighbors.length : 0
+        const nodeRadius1 = baseNodeRadius * (1 + 0.125 * connectionCount1)
+        const connectionCount2 = neighbor.neighbors
+          ? neighbor.neighbors.length
+          : 0
+        const nodeRadius2 = baseNodeRadius * (1 + 0.125 * connectionCount2)
+        ctx.lineWidth = Math.min(nodeRadius1, nodeRadius2) / 3
+
+        ctx.globalAlpha = connOpacity
+        ctx.strokeStyle = connectionColor
+        ctx.beginPath()
+        ctx.moveTo(pos.x, pos.y)
+        ctx.lineTo(
+          this.locationPositions.get(neighbor.id).x,
+          this.locationPositions.get(neighbor.id).y,
+        )
+        ctx.stroke()
+      })
+    })
+    ctx.globalAlpha = 1.0
 
     // Draw location nodes and text
-    const fontSize = 14 / scale;
-    ctx.font = `bold ${fontSize}px sans-serif`;
-    ctx.textAlign = 'center';
-    const nodeRadius = 6 / scale;
+    const fontSize = 14 / scale
+    ctx.font = `bold ${fontSize}px sans-serif`
+    ctx.textAlign = 'center'
 
-    visibleLocations.forEach(loc => {
-        const pos = this.locationPositions.get(loc.id);
-        if (!pos) return;
+    locationsToDraw.forEach((loc) => {
+      const pos = this.locationPositions.get(loc.id)
+      if (!pos) return
 
-        ctx.fillStyle = playerLoc.id === loc.id ? goldColor : textLightColor;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2);
-        ctx.fill();
+      const opacity = getOpacity(loc.id)
+      if (opacity < 0.01) return
 
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        ctx.shadowBlur = 6 / scale;
-        ctx.fillStyle = textLightColor;
-        ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 12 / scale));
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
+      ctx.globalAlpha = opacity
 
-        const screenX = pos.x * scale + translateX;
-        const screenY = pos.y * scale + translateY;
-        this.minimapClickableAreas.push({ type: 'location', data: loc, x: screenX, y: screenY, radius: nodeRadius * scale * 2.5 });
-    });
+      // Calculate node radius based on connections
+      const connectionCount = loc.neighbors ? loc.neighbors.length : 0
+      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
 
-    // Group and draw characters
-    const charactersByLocation = new Map();
-    characters.forEach(char => {
-        const charLoc = char.getAgent('geo')?.location;
-        if (charLoc && visibleLocations.has(charLoc)) {
-            const locId = charLoc.id;
-            if (!charactersByLocation.has(locId)) charactersByLocation.set(locId, []);
-            charactersByLocation.get(locId).push(char);
-        }
-    });
+      ctx.fillStyle = textLightColor
+      ctx.beginPath()
+      ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2)
+      ctx.fill()
 
-    const charDotRadius = 5 / scale;
+      ctx.shadowColor = shadowColor
+      ctx.shadowBlur = 6 / scale
+      ctx.fillStyle = textLightColor
+      ctx.fillText(loc.name, pos.x, pos.y - (nodeRadius + 12 / scale))
+      ctx.shadowColor = 'transparent'
+      ctx.shadowBlur = 0
+
+      ctx.globalAlpha = 1.0
+
+      const screenX = pos.x * scale + translateX
+      const screenY = pos.y * scale + translateY
+      this.minimapClickableAreas.push({
+        type: 'location',
+        data: loc,
+        x: screenX,
+        y: screenY,
+        radius: nodeRadius * scale * 2.5,
+      })
+    })
+
+    const charDotRadius = 5 / scale
+
+    // This function will now ONLY be used for non-player characters.
+    const drawNpcAt = (char, drawX, drawY, locIdForOpacity) => {
+      const locOpacity = getOpacity(locIdForOpacity)
+      if (locOpacity < 0.01) return
+
+      ctx.globalAlpha = locOpacity
+
+      let color = npcFallbackColor
+      const controllerKey = Array.from(char.agents.keys()).find((key) =>
+        key.startsWith('controller.'),
+      )
+
+      if (controllerKey === 'controller.ai') {
+        color = npcAiColor
+      } else if (controllerKey === 'controller.static') {
+        color = npcStaticColor
+      }
+
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1.0
+
+      const screenX = drawX * scale + translateX
+      const screenY = drawY * scale + translateY
+      this.minimapClickableAreas.push({
+        type: 'character',
+        data: char,
+        x: screenX,
+        y: screenY,
+        radius: 10,
+      })
+    }
+
+    // Group and draw NON-PLAYER characters
+    const charactersByLocation = new Map()
+    characters.forEach((char) => {
+      if (char === player) return // Skip the player
+      const charLoc = char.getAgent('geo')?.location
+      if (charLoc && locationsToDraw.has(charLoc)) {
+        const locId = charLoc.id
+        if (!charactersByLocation.has(locId))
+          charactersByLocation.set(locId, [])
+        charactersByLocation.get(locId).push(char)
+      }
+    })
+
     charactersByLocation.forEach((charsInLoc, locId) => {
-        const layoutPos = this.locationPositions.get(locId);
-        if (!layoutPos) return;
+      const layoutPos = this.locationPositions.get(locId)
+      if (!layoutPos) return
 
-        const drawCharAt = (char, drawX, drawY) => {
-            ctx.fillStyle = char === player ? blueGlowColor : '#e74c3c';
-            ctx.beginPath();
-            ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#121218';
-            ctx.lineWidth = 2 / scale;
-            ctx.stroke();
+      const loc = geoSystem.locationMap.get(locId)
+      const connectionCount = loc ? (loc.neighbors ? loc.neighbors.length : 0) : 0
+      const nodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
+      const baseOffset = nodeRadius + charDotRadius + 4 / scale
 
-            const screenX = drawX * scale + translateX;
-            const screenY = drawY * scale + translateY;
-            this.minimapClickableAreas.push({ type: 'character', data: char, x: screenX, y: screenY, radius: 10 });
-        };
+      const angleStep = (Math.PI * 2) / charsInLoc.length
+      charsInLoc.forEach((char, i) => {
+        const angle = Math.PI / 4 + i * angleStep
+        const drawX = layoutPos.x + Math.cos(angle) * baseOffset
+        const drawY = layoutPos.y + Math.sin(angle) * baseOffset
+        drawNpcAt(char, drawX, drawY, locId)
+      })
+    })
 
-        const baseOffset = nodeRadius + charDotRadius + 4 / scale;
-        if (charsInLoc.length === 1 && charsInLoc[0] === player) {
-            // Don't offset the player if they are alone
-        } else {
-             const angleStep = (Math.PI * 2) / charsInLoc.length;
-             charsInLoc.forEach((char, i) => {
-                const angle = (Math.PI / 4) + (i * angleStep);
-                const drawX = layoutPos.x + Math.cos(angle) * baseOffset;
-                const drawY = layoutPos.y + Math.sin(angle) * baseOffset;
-                drawCharAt(char, drawX, drawY);
-            });
+    // Draw the PLAYER character separately as the 'current location' marker
+    let playerDrawPos
+    if (this.playerMoveAnimation.isActive) {
+      const moveProgress = Math.min(
+        (performance.now() - this.playerMoveAnimation.startTime) /
+          this.playerMoveAnimation.duration,
+        1,
+      )
+      const from = this.playerMoveAnimation.fromPos
+      const to = this.playerMoveAnimation.toPos
+      playerDrawPos = {
+        x: from.x + (to.x - from.x) * moveProgress,
+        y: from.y + (to.y - from.y) * moveProgress,
+      }
+    } else {
+      // Player is always at the center of their current location node.
+      playerDrawPos = this.locationPositions.get(playerLoc.id)
+    }
+
+    if (playerDrawPos) {
+      const opacity = getOpacity(playerLoc.id)
+      if (opacity > 0.01) {
+        ctx.globalAlpha = opacity
+
+        // Get the radius of the player's location node to match its size.
+        const connectionCount = playerLoc.neighbors ? playerLoc.neighbors.length : 0
+        const playerNodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
+
+        // Player dot pulsing glow
+        if (!this.playerMoveAnimation.isActive) {
+          const pulseRadius = playerNodeRadius + (8 / scale) * this.currentPulseValue
+          ctx.save()
+          ctx.fillStyle = playerColor
+          ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
+          ctx.beginPath()
+          ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+          ctx.globalAlpha = opacity // Restore opacity
         }
-    });
+
+        // Draw the main player dot
+        ctx.fillStyle = playerColor
+        ctx.beginPath()
+        ctx.arc(playerDrawPos.x, playerDrawPos.y, playerNodeRadius, 0, Math.PI * 2)
+        ctx.fill()
+
+        // Add clickable area for the player
+        const screenX = playerDrawPos.x * scale + translateX
+        const screenY = playerDrawPos.y * scale + translateY
+        this.minimapClickableAreas.push({
+          type: 'character',
+          data: player,
+          x: screenX,
+          y: screenY,
+          radius: playerNodeRadius * scale * 2.5,
+        })
+
+        ctx.globalAlpha = 1.0
+      }
+    }
   }
 
   handleMinimapClick(event) {
