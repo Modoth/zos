@@ -531,14 +531,24 @@ export class BuildAgent extends Agent {
                 ],
                 execute: (engine, character, params) => {
                     const targetItem = params.targetItem;
-                    if (!targetItem) return '';
+                    const targetCharacter = params.targetCharacter; 
+                    if (!targetItem || !targetCharacter) return '';
+
                     const tableData = params.newMeta.id;
-                    const newMeta = Object.fromEntries(tableData.map(item => [item.key, item.value]));
+                    const newMeta = {};
+                    tableData.forEach(item => {
+                        const numValue = Number(item.value);
+                        newMeta[item.key] = isNaN(numValue) || item.value.trim() === '' ? item.value : numValue;
+                    });
+
                     targetItem.meta = newMeta;
 
                     if(engine.libraryData.items[targetItem.id]) {
                         engine.libraryData.items[targetItem.id].meta = newMeta;
                     }
+
+                    targetCharacter.getAgent('item')._updateCharacterProgress();
+                    engine.systems.get('controller').playerController.updateUI();
 
                     return t('modifiedItem', 'Modified properties for {0}.', targetItem.name);
                 }

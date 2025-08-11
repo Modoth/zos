@@ -499,7 +499,7 @@ export class App {
 
     // Reset iframe
     this.bookReaderIframe.src = 'about:blank'
-    delete this.bookReaderIframe.srcdoc
+    this.bookReaderIframe.removeAttribute('srcdoc')
 
     if (book.meta.id) {
       let id = book.meta.id
@@ -534,7 +534,7 @@ export class App {
     const cleanup = () => {
       this.bookReaderOverlay.classList.add('hidden')
       this.bookReaderIframe.src = 'about:blank'
-      delete this.bookReaderIframe.srcdoc
+      this.bookReaderIframe.removeAttribute('srcdoc')
       this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
     }
 
@@ -588,15 +588,15 @@ export class App {
       this.tableInputOverlay.classList.remove('hidden')
 
       let currentData = JSON.parse(JSON.stringify(defaultValue)) // Deep copy
-
+      const escapeAttr = (str) => String(str || '').replace(/\"/g, '&quot;')
       const renderTable = () => {
         let tableHTML =
           '<table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody>'
         currentData.forEach((row, index) => {
           tableHTML += `
                     <tr>
-                        <td><input type="text" class="table-key-input" data-index="${index}" value="${row.key || ''}"></td>
-                        <td><input type="text" class="table-value-input" data-index="${index}" value="${row.value || ''}"></td>
+                        <td><input type="text" class="table-key-input" data-index="${index}" value="${escapeAttr(row.key)}"></td>
+                        <td><input type="text" class="table-value-input" data-index="${index}" value="${escapeAttr(row.value)}"></td>
                         <td><button class="delete-row-button" data-index="${index}">&times;</button></td>
                     </tr>
                 `
@@ -1170,7 +1170,6 @@ export class App {
       if (locOpacity < 0.01) return
 
       ctx.globalAlpha = locOpacity
-
       let color = npcFallbackColor
       const controllerKey = Array.from(char.agents.keys()).find((key) =>
         key.startsWith('controller.'),
@@ -1181,11 +1180,28 @@ export class App {
       } else if (controllerKey === 'controller.static') {
         color = npcStaticColor
       }
-
       ctx.fillStyle = color
       ctx.beginPath()
       ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2)
       ctx.fill()
+
+      // Draw progress pie if applicable, otherwise draw a solid dot.
+      if (
+        typeof char.averageItemProgress === 'number' &&
+        char.averageItemProgress > 0
+      ) {
+        const progress = char.averageItemProgress / 100
+        const radius = charDotRadius // Use the same radius as the dot
+        const startAngle = -Math.PI / 2 // Start at 12 o'clock
+        const endAngle = startAngle + progress * Math.PI * 2
+
+        ctx.fillStyle = playerColor
+        ctx.beginPath()
+        ctx.moveTo(drawX, drawY)
+        ctx.arc(drawX, drawY, radius, startAngle, endAngle)
+        ctx.closePath()
+        ctx.fill()
+      }
       ctx.globalAlpha = 1.0
 
       const screenX = drawX * scale + translateX
@@ -1195,7 +1211,7 @@ export class App {
         data: char,
         x: screenX,
         y: screenY,
-        radius: 10,
+        radius: 10, // Click radius remains the same
       })
     }
 
@@ -1277,8 +1293,6 @@ export class App {
           ctx.restore()
           ctx.globalAlpha = opacity // Restore opacity
         }
-
-        // Draw the main player dot
         ctx.fillStyle = playerColor
         ctx.beginPath()
         ctx.arc(
@@ -1289,6 +1303,26 @@ export class App {
           Math.PI * 2,
         )
         ctx.fill()
+        if (
+          typeof player.averageItemProgress === 'number' &&
+          player.averageItemProgress > 0
+        ) {
+          const progress = player.averageItemProgress / 100
+          const startAngle = -Math.PI / 2
+          const endAngle = startAngle + progress * Math.PI * 2
+          ctx.fillStyle = '#fff8'
+          ctx.beginPath()
+          ctx.moveTo(playerDrawPos.x, playerDrawPos.y)
+          ctx.arc(
+            playerDrawPos.x,
+            playerDrawPos.y,
+            playerNodeRadius,
+            startAngle,
+            endAngle,
+          )
+          ctx.closePath()
+          ctx.fill()
+        }
 
         // Add clickable area for the player
         const screenX = playerDrawPos.x * scale + translateX
@@ -1369,7 +1403,8 @@ export class App {
       return
     }
 
-    const contentPane = this.characterInfoContainer.querySelector('.content-pane')
+    const contentPane =
+      this.characterInfoContainer.querySelector('.content-pane')
     if (!contentPane) return
 
     let charName = character.name

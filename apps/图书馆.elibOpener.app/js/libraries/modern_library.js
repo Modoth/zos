@@ -13,6 +13,9 @@ export const libraryData = {
   },
   locales: {
     'zh-CN': {
+      cancel: '取消',
+      submit: '确定',
+       'add-row':'增加行',
       libraryName: '赛博典藏馆',
       libraryAdventureTitle: '文字冒险 - 赛博典藏馆',
       selectALibrary: '选择资料库',

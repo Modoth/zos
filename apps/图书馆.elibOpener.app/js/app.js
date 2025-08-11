@@ -499,7 +499,7 @@ export class App {
 
     // Reset iframe
     this.bookReaderIframe.src = 'about:blank'
-    delete this.bookReaderIframe.srcdoc
+    this.bookReaderIframe.removeAttribute('srcdoc')
 
     if (book.meta.id) {
       let id = book.meta.id
@@ -534,7 +534,7 @@ export class App {
     const cleanup = () => {
       this.bookReaderOverlay.classList.add('hidden')
       this.bookReaderIframe.src = 'about:blank'
-      delete this.bookReaderIframe.srcdoc
+      this.bookReaderIframe.removeAttribute('srcdoc')
       this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
     }
 
@@ -588,15 +588,15 @@ export class App {
       this.tableInputOverlay.classList.remove('hidden')
 
       let currentData = JSON.parse(JSON.stringify(defaultValue)) // Deep copy
-
+      const escapeAttr = (str) => String(str || '').replace(/\"/g, '&quot;')
       const renderTable = () => {
         let tableHTML =
           '<table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody>'
         currentData.forEach((row, index) => {
           tableHTML += `
                     <tr>
-                        <td><input type="text" class="table-key-input" data-index="${index}" value="${row.key || ''}"></td>
-                        <td><input type="text" class="table-value-input" data-index="${index}" value="${row.value || ''}"></td>
+                        <td><input type="text" class="table-key-input" data-index="${index}" value="${escapeAttr(row.key)}"></td>
+                        <td><input type="text" class="table-value-input" data-index="${index}" value="${escapeAttr(row.value)}"></td>
                         <td><button class="delete-row-button" data-index="${index}">&times;</button></td>
                     </tr>
                 `
@@ -1072,12 +1072,6 @@ export class App {
     const shadowColor =
       computedStyle.getPropertyValue('--tft-minimap-shadow-color').trim() ||
       'rgba(0, 0, 0, 0.9)'
-    const progressBgColor =
-      computedStyle.getPropertyValue('--tft-progress-bg').trim() ||
-      'rgba(128, 128, 128, 0.3)'
-    const progressFgColor =
-      computedStyle.getPropertyValue('--tft-progress-fg').trim() ||
-      'rgba(255, 255, 255, 0.8)'
 
     // --- Draw Scene ---
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -1176,31 +1170,6 @@ export class App {
       if (locOpacity < 0.01) return
 
       ctx.globalAlpha = locOpacity
-
-      // Draw progress pie if applicable
-      if (typeof char.averageItemProgress === 'number') {
-        const progress = char.averageItemProgress / 100
-        const pieRadius = charDotRadius * 1.5
-        const startAngle = -Math.PI / 2 // Start at 12 o'clock
-        const endAngle = startAngle + progress * Math.PI * 2
-
-        // Background of pie
-        ctx.fillStyle = progressBgColor
-        ctx.beginPath()
-        ctx.arc(drawX, drawY, pieRadius, 0, Math.PI * 2)
-        ctx.fill()
-
-        // Foreground arc of pie
-        if (progress > 0) {
-          ctx.fillStyle = progressFgColor
-          ctx.beginPath()
-          ctx.moveTo(drawX, drawY)
-          ctx.arc(drawX, drawY, pieRadius, startAngle, endAngle)
-          ctx.closePath()
-          ctx.fill()
-        }
-      }
-
       let color = npcFallbackColor
       const controllerKey = Array.from(char.agents.keys()).find((key) =>
         key.startsWith('controller.'),
@@ -1211,11 +1180,28 @@ export class App {
       } else if (controllerKey === 'controller.static') {
         color = npcStaticColor
       }
-
       ctx.fillStyle = color
       ctx.beginPath()
       ctx.arc(drawX, drawY, charDotRadius, 0, Math.PI * 2)
       ctx.fill()
+
+      // Draw progress pie if applicable, otherwise draw a solid dot.
+      if (
+        typeof char.averageItemProgress === 'number' &&
+        char.averageItemProgress > 0
+      ) {
+        const progress = char.averageItemProgress / 100
+        const radius = charDotRadius // Use the same radius as the dot
+        const startAngle = -Math.PI / 2 // Start at 12 o'clock
+        const endAngle = startAngle + progress * Math.PI * 2
+
+        ctx.fillStyle = playerColor
+        ctx.beginPath()
+        ctx.moveTo(drawX, drawY)
+        ctx.arc(drawX, drawY, radius, startAngle, endAngle)
+        ctx.closePath()
+        ctx.fill()
+      }
       ctx.globalAlpha = 1.0
 
       const screenX = drawX * scale + translateX
@@ -1225,7 +1211,7 @@ export class App {
         data: char,
         x: screenX,
         y: screenY,
-        radius: 10,
+        radius: 10, // Click radius remains the same
       })
     }
 
@@ -1294,93 +1280,47 @@ export class App {
           : 0
         const playerNodeRadius = baseNodeRadius * (1 + 0.125 * connectionCount)
 
-        // Draw progress pie or solid dot
-        if (typeof player.averageItemProgress === 'number') {
+        // Player dot pulsing glow
+        if (!this.playerMoveAnimation.isActive) {
+          const pulseRadius =
+            playerNodeRadius + (8 / scale) * this.currentPulseValue
+          ctx.save()
+          ctx.fillStyle = playerColor
+          ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
+          ctx.beginPath()
+          ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+          ctx.globalAlpha = opacity // Restore opacity
+        }
+        ctx.fillStyle = playerColor
+        ctx.beginPath()
+        ctx.arc(
+          playerDrawPos.x,
+          playerDrawPos.y,
+          playerNodeRadius,
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+        if (
+          typeof player.averageItemProgress === 'number' &&
+          player.averageItemProgress > 0
+        ) {
           const progress = player.averageItemProgress / 100
           const startAngle = -Math.PI / 2
           const endAngle = startAngle + progress * Math.PI * 2
-
-          // Pulsing glow first
-          if (!this.playerMoveAnimation.isActive) {
-            const pulseRadius =
-              playerNodeRadius + (8 / scale) * this.currentPulseValue
-            ctx.save()
-            ctx.fillStyle = playerColor
-            ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
-            ctx.beginPath()
-            ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.restore()
-            ctx.globalAlpha = opacity // Restore opacity
-          }
-
-          // Background of pie
-          ctx.fillStyle = progressBgColor
+          ctx.fillStyle = '#fff8'
           ctx.beginPath()
+          ctx.moveTo(playerDrawPos.x, playerDrawPos.y)
           ctx.arc(
             playerDrawPos.x,
             playerDrawPos.y,
             playerNodeRadius,
-            0,
-            Math.PI * 2,
+            startAngle,
+            endAngle,
           )
-          ctx.fill()
-
-          // Foreground arc of pie
-          if (progress > 0) {
-            ctx.fillStyle = progressFgColor
-            ctx.beginPath()
-            ctx.moveTo(playerDrawPos.x, playerDrawPos.y)
-            ctx.arc(
-              playerDrawPos.x,
-              playerDrawPos.y,
-              playerNodeRadius,
-              startAngle,
-              endAngle,
-            )
-            ctx.closePath()
-            ctx.fill()
-          }
-
-          // Add a border to make it distinct as the player
-          ctx.strokeStyle = playerColor
-          ctx.lineWidth = 2 / scale
-          ctx.beginPath()
-          ctx.arc(
-            playerDrawPos.x,
-            playerDrawPos.y,
-            playerNodeRadius,
-            0,
-            Math.PI * 2,
-          )
-          ctx.stroke()
-        } else {
-          // Original drawing logic for player without progress
-
-          // Player dot pulsing glow
-          if (!this.playerMoveAnimation.isActive) {
-            const pulseRadius =
-              playerNodeRadius + (8 / scale) * this.currentPulseValue
-            ctx.save()
-            ctx.fillStyle = playerColor
-            ctx.globalAlpha = opacity * 0.4 * (1 - this.currentPulseValue)
-            ctx.beginPath()
-            ctx.arc(playerDrawPos.x, playerDrawPos.y, pulseRadius, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.restore()
-            ctx.globalAlpha = opacity // Restore opacity
-          }
-
-          // Draw the main player dot
-          ctx.fillStyle = playerColor
-          ctx.beginPath()
-          ctx.arc(
-            playerDrawPos.x,
-            playerDrawPos.y,
-            playerNodeRadius,
-            0,
-            Math.PI * 2,
-          )
+          ctx.closePath()
           ctx.fill()
         }
 
@@ -1463,7 +1403,8 @@ export class App {
       return
     }
 
-    const contentPane = this.characterInfoContainer.querySelector('.content-pane')
+    const contentPane =
+      this.characterInfoContainer.querySelector('.content-pane')
     if (!contentPane) return
 
     let charName = character.name
@@ -1493,8 +1434,13 @@ export class App {
       if (properties.length === 0) continue
       const groupEl =
         this.templates.propertyGroup.content.cloneNode(true).firstElementChild
-      groupEl.querySelector('.property-group-title').textContent = systemName
+
+      const summary = groupEl.querySelector('.property-group-title')
+      summary.textContent = systemName
+
       const groupContent = groupEl.querySelector('.property-group-content')
+      groupContent.innerHTML = '' // Clear any template content
+
       for (const prop of properties) {
         const itemEl =
           this.templates.infoItem.content.cloneNode(true).firstElementChild
@@ -1502,7 +1448,10 @@ export class App {
         itemEl.querySelector('.value').textContent = prop.value
         groupContent.appendChild(itemEl)
       }
-      propertiesContainer.appendChild(groupEl)
+
+      if (properties.length > 0) {
+        propertiesContainer.appendChild(groupEl)
+      }
     }
   }
 }

@@ -169,6 +169,7 @@ export class GameEngine {
       const character = new GameCharacter(charData.id, charData.name, charData.type);
       character.busyUntilTick = charData.busyUntilTick || 0;
       character.isReading = charData.isReading || false;
+      character.readingStartTick = charData.readingStartTick || 0;
       if (charData.isPlayer) this.player = character;
       return character;
     });
@@ -190,6 +191,17 @@ export class GameEngine {
                 }
             } else {
                 console.warn(`System '${systemName}' not found for agent deserialization.`);
+            }
+        }
+    });
+    
+    // After agents and their items are loaded, link readingItem
+    this.characters.forEach(character => {
+        const charData = state.characters.find(cd => cd.id === character.id);
+        if (charData.readingItemId) {
+            const itemAgent = character.getAgent('item');
+            if (itemAgent) {
+                character.readingItem = itemAgent.backpack.find(i => i.id === charData.readingItemId);
             }
         }
     });

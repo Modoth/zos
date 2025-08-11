@@ -3,7 +3,7 @@
     --tft-bg-panel: #F4F0E8;
     --tft-border-dark: #D4CFC3;
     --tft-border-light: #E5E0D8;
-    --tft-text-main: #4A443D;
+    --tft-text-main: #77736e;
     --tft-text-dim: #8A8177;
     --tft-primary-green: #556B2F;
     --tft-primary-green-hover: #6B8E23;
@@ -27,8 +27,6 @@
     --tft-npc-ai-color: var(--tft-accent-gold);
     --tft-npc-static-color: var(--tft-text-dim);
     --tft-minimap-shadow-color: rgb(93 64 55 / 3%);
-    --tft-progress-bg: rgba(74, 68, 61, 0.2);
-    --tft-progress-fg: var(--tft-primary-green);
 }
 
 html,body {
@@ -45,8 +43,7 @@ html,body {
 .top-section {
     background-color: var(--tft-bg-panel);
     color: var(--tft-text-main);
-    border-bottom: 1px solid var(--tft-border-dark);
-    box-shadow: 0 1px 3px var(--tft-shadow-color);
+    border-bottom: 1px solid var(--tft-border-light);
 }
 
 .top-section-header {
@@ -59,8 +56,8 @@ html,body {
 
 .minimap-viewer {
     background-color: rgba(0, 0, 0, 0.01);
-    border-top: 1px solid var(--tft-border-light);
-    box-shadow: inset 0 1px 2px var(--tft-shadow-color);
+    /* border-top: 1px solid var(--tft-border-light); */
+    /* box-shadow: inset 0 1px 2px var(--tft-shadow-color); */
 }
 
 .minimap-subtitle {

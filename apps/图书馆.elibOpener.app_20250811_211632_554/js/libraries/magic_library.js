@@ -13,6 +13,9 @@ export const libraryData = {
   },
   locales: {
     'zh-CN': {
+      cancel: '取消',
+      submit: '确定',
+       'add-row':'增加行',
       libraryName: '魔法书斋',
       libraryAdventureTitle: '文字冒险 - 魔法书斋',
       selectALibrary: '选择魔法领域',

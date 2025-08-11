@@ -4,8 +4,15 @@ import { t } from '../../i18n/i18n.js';
 
 function formatItemNameForChoice(item) {
     let text = item.name;
+    const props = [];
     if (item.meta && typeof item.meta.progress !== 'undefined') {
-        text += ` (${item.meta.progress}%)`;
+        props.push(`${item.meta.progress}%`);
+    }
+    if (item.meta && typeof item.meta.readingTime !== 'undefined' && item.meta.readingTime > 0) {
+        props.push(`${item.meta.readingTime}t`);
+    }
+    if (props.length > 0) {
+        text += ` (${props.join(', ')})`;
     }
     item.text = text;
     return item;
@@ -127,14 +134,38 @@ export class ItemAgent extends Agent {
         ],
         execute: (engine, character, params) => {
             character.isReading = true;
+            character.readingStartTick = engine.systems.get('time').ticks;
             const item = params.item;
+            character.readingItem = item;
             const agent = this;
             return {
                 type: 'read',
                 book: item,
                 message: t('usedItem', 'You begin reading {0}.', item.name),
                 onComplete: async () => {
+                    const endTick = engine.systems.get('time').ticks;
+                    const startTick = character.readingStartTick;
+                    const duration = endTick - startTick;
+                    const readItem = character.readingItem;
+
+                    if (readItem) {
+                        if (typeof readItem.meta.readingTime !== 'number') {
+                            readItem.meta.readingTime = 0;
+                        }
+                        readItem.meta.readingTime += duration;
+
+                        if (engine.libraryData.items[readItem.id]) {
+                            if (!engine.libraryData.items[readItem.id].meta) {
+                                engine.libraryData.items[readItem.id].meta = {};
+                            }
+                            engine.libraryData.items[readItem.id].meta.readingTime = readItem.meta.readingTime;
+                        }
+                    }
+
                     character.isReading = false;
+                    character.readingItem = null;
+                    character.readingStartTick = 0;
+
                     const playerController = engine.systems.get('controller').playerController;
                     playerController.displayMessage(t('finishedReading', 'You finish reading {0}.', item.name));
 
@@ -167,24 +198,32 @@ export class ItemAgent extends Agent {
   }
 
   getDisplayProperties() {
+    const itemProperties = this.backpack.map(item => {
+        const props = [];
+        if (item.meta && typeof item.meta.progress === 'number') {
+            props.push(`${item.meta.progress}%`);
+        }
+        if (item.meta && typeof item.meta.readingTime === 'number') {
+            props.push(`${item.meta.readingTime} ${t('ticks', 'Ticks')}`);
+        }
+
+        return {
+            key: item.name,
+            value: props.join(' / ')
+        };
+    });
+
+    if (this.backpack.length === 0) {
+        return [{
+            systemName: t('backpack', 'Backpack'),
+            properties: [{ key: t('backpack', 'Backpack'), value: t('empty', 'Empty') }]
+        }];
+    }
+
     return [
       {
-        systemName: t('itemSystem', 'Items'),
-        properties: [
-          {
-            key: t('backpack', 'Backpack'),
-            value:
-              this.backpack.length > 0
-                ? this.backpack.map((item) => {
-                    let name = item.name;
-                    if (item.meta && typeof item.meta.progress !== 'undefined') {
-                        name += ` (${item.meta.progress}%)`;
-                    }
-                    return name;
-                  }).join(', ')
-                : t('empty', 'Empty'),
-          },
-        ],
+        systemName: t('backpack', 'Backpack'),
+        properties: itemProperties
       },
     ];
   }

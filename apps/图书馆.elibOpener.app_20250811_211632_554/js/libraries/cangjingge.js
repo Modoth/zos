@@ -16,6 +16,9 @@ export const libraryData = {
   },
   locales: {
     'zh-CN': {
+      cancel: '取消',
+      submit: '确定',
+      'add-row':'增加行',
       libraryName: '藏经阁',
       libraryAdventureTitle: '文字冒险 - 藏经阁',
       selectALibrary: '选择藏书阁',
