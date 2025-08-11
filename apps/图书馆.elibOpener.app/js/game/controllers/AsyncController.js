@@ -11,7 +11,6 @@ export class AsyncController {
     recalculateMinimapLayoutCallback,
     promptForTextCallback,
     promptForTableCallback,
-    promptForRangeCallback, // Add this
     buttonTemplate
   ) {
     this.outputEl = outputEl;
@@ -24,7 +23,6 @@ export class AsyncController {
     this.recalculateMinimapLayout = recalculateMinimapLayoutCallback || (() => {});
     this.promptForText = promptForTextCallback || (() => Promise.resolve(null));
     this.promptForTable = promptForTableCallback || (() => Promise.resolve(null));
-    this.promptForRange = promptForRangeCallback || (() => Promise.resolve(null)); // Initialize here
     this.BREADCRUMB_CLICK_SYMBOL = Symbol('BREADCRUMB_CLICK');
     this.lastBreadcrumbs = null;
     this.currentMenuState = { view: 'SYSTEMS' };
@@ -244,30 +242,6 @@ export class AsyncController {
               }
               syntheticChoice = { id: textResult, text: textResult };
 
-          } else if (param.type === 'range') { // New 'range' type handling
-            const promptArgs = typeof param.promptTextArgs === 'function' 
-                ? param.promptTextArgs(engine, character, currentState.resolvedParams)
-                : (param.promptTextArgs || []);
-            const promptTitle = t(param.promptTextKey, param.promptTextKey, ...promptArgs);
-
-            const defaultValue = typeof param.defaultValue === 'function'
-                ? param.defaultValue(engine, character, currentState.resolvedParams)
-                : (param.defaultValue || 0);
-
-            const rangeResult = await this.promptForRange(
-                promptTitle, 
-                param.min, 
-                param.max, 
-                param.step, 
-                defaultValue
-            );
-
-            if (rangeResult === null) {
-                this.currentMenuState = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].state : { view: 'SYSTEMS' };
-                continue ui_loop;
-            }
-            syntheticChoice = { id: rangeResult };
-
           } else if (param.type === 'multiselect') {
             currentState.view = 'PARAMETER_MULTISELECT'; // Transition to the multiselect view
 
@@ -297,17 +271,6 @@ export class AsyncController {
               if (nextParamToAsk === -1) { // All params resolved
                   const execResult = await currentState.action.execute(engine, character, nextState.resolvedParams);
                   await this.handleExecutionResult(execResult);
-                  // Special handling for 'read' action to pause game ticks
-                  if (currentState.action.id === 'item.use' && execResult.type === 'read') {
-                      character.busyUntilTick = Infinity; // Character is busy indefinitely
-                      await this.showBookReader(execResult.book); // Wait for book reader to close
-                      character.busyUntilTick = engine.systems.get('time').ticks + 1; // Unbusy character, allow game to continue next tick
-                      this.updateUI();
-                      this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
-                      this.currentMenuState = currentState.returnState || { view: 'ACTIONS', systemName: currentState.systemName };
-                      break ui_loop; // End the player's turn here
-                  }
-
                   const timeCost = currentState.action.timeCost || 0;
                   character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
                   this.updateUI();
@@ -378,17 +341,6 @@ export class AsyncController {
             } else {
                 const execResult = await chosenInteractAction.execute(engine, character, resolvedParams);
                 await this.handleExecutionResult(execResult);
-                // Special handling for 'read' action here as well
-                if (chosenInteractAction.id === 'item.use' && execResult.type === 'read') {
-                    character.busyUntilTick = Infinity;
-                    await this.showBookReader(execResult.book);
-                    character.busyUntilTick = engine.systems.get('time').ticks + 1;
-                    this.updateUI();
-                    this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
-                    this.currentMenuState = currentState;
-                    break ui_loop;
-                }
-
                 const timeCost = chosenInteractAction.timeCost || 0;
                 character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
                 this.updateUI();
@@ -410,17 +362,7 @@ export class AsyncController {
               if (!chosenAction.parameters || chosenAction.parameters.length === 0) {
                 const execResult = await chosenAction.execute(engine, character, {});
                 await this.handleExecutionResult(execResult);
-                // Special handling for 'read' action
-                if (chosenAction.id === 'item.use' && execResult.type === 'read') {
-                    character.busyUntilTick = Infinity;
-                    await this.showBookReader(execResult.book);
-                    character.busyUntilTick = engine.systems.get('time').ticks + 1;
-                    this.updateUI();
-                    this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
-                    this.currentMenuState = { view: 'ACTIONS', systemName: currentState.systemName };
-                    break ui_loop;
-                }
-
+    
                 const timeCost = chosenAction.timeCost || 0;
                 character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
                 this.updateUI();
@@ -445,17 +387,6 @@ export class AsyncController {
             if (!chosenGroupAction.parameters || chosenGroupAction.parameters.length === 0) {
                 const execResult = await chosenGroupAction.execute(engine, character, {});
                 await this.handleExecutionResult(execResult);
-                // Special handling for 'read' action
-                if (chosenGroupAction.id === 'item.use' && execResult.type === 'read') {
-                    character.busyUntilTick = Infinity;
-                    await this.showBookReader(execResult.book);
-                    character.busyUntilTick = engine.systems.get('time').ticks + 1;
-                    this.updateUI();
-                    this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
-                    this.currentMenuState = currentState;
-                    break ui_loop;
-                }
-
                 const timeCost = chosenGroupAction.timeCost || 0;
                 character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
                 this.updateUI();
@@ -474,7 +405,51 @@ export class AsyncController {
             }
             break;
           
-        case 'PARAMETER_MULTISELECT': // Fallthrough is intentional
+        case 'PARAMETER_MULTISELECT':
+            const paramName = currentState.action.parameters[currentState.paramIndex].name;
+            const currentSelection = currentState.resolvedParams[paramName];
+
+            if (result.isDone) {
+                // Finalize selection and move to next parameter or execute
+                currentState.view = 'PARAMETERS'; // Revert view
+                let nextState = { ...currentState };
+                let nextParamToAsk = -1;
+                for(let i = currentState.paramIndex + 1; i < currentState.action.parameters.length; i++) {
+                    if (!nextState.resolvedParams.hasOwnProperty(currentState.action.parameters[i].name)) {
+                        nextParamToAsk = i;
+                        break;
+                    }
+                }
+                if (nextParamToAsk === -1) { // All params resolved
+                    const execResult = await currentState.action.execute(engine, character, nextState.resolvedParams);
+                    await this.handleExecutionResult(execResult);
+                    const timeCost = currentState.action.timeCost || 0;
+                    character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
+                    this.updateUI();
+                    this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
+                    if (timeCost > 0) {
+                        this.currentMenuState = currentState.returnState || { view: 'ACTIONS', systemName: currentState.systemName };
+                        break ui_loop;
+                    } else {
+                        this.currentMenuState = currentState.returnState || { view: 'ACTIONS', systemName: currentState.systemName };
+                    }
+                } else {
+                    nextState.paramIndex = nextParamToAsk;
+                    this.currentMenuState = nextState;
+                }
+
+            } else {
+                // Toggle selection
+                const index = currentSelection.findIndex(item => item.id === result.id);
+                if (index > -1) {
+                    currentSelection.splice(index, 1);
+                } else {
+                    currentSelection.push(result);
+                }
+                this.currentMenuState = currentState; // Stay in this state
+            }
+            break;
+
         case 'PARAMETERS':
           let nextState = { ...currentState, resolvedParams: {...currentState.resolvedParams} };
           nextState.resolvedParams[currentState.action.parameters[currentState.paramIndex].name] = result;
@@ -490,16 +465,6 @@ export class AsyncController {
           if (nextParamToAsk === -1) { // All params resolved
             const execResult = await currentState.action.execute(engine, character, nextState.resolvedParams);
             await this.handleExecutionResult(execResult);
-            // Special handling for 'read' action
-            if (currentState.action.id === 'item.use' && execResult.type === 'read') {
-                character.busyUntilTick = Infinity;
-                await this.showBookReader(execResult.book);
-                character.busyUntilTick = engine.systems.get('time').ticks + 1;
-                this.updateUI();
-                this.displayMessage(this.getOtherCharactersMessage(engine, character.getAgent('geo')));
-                this.currentMenuState = currentState.returnState || { view: 'ACTIONS', systemName: currentState.systemName };
-                break ui_loop;
-            }
 
             const timeCost = currentState.action.timeCost || 0;
             character.busyUntilTick = engine.systems.get('time').ticks + timeCost;
@@ -728,7 +693,7 @@ export class AsyncController {
 
               breadcrumbs.push({ text: actionText, state: state });
               
-              if (param.type === 'string' || param.type === 'table' || param.type === 'range') {
+              if (param.type === 'string' || param.type === 'table') {
                   choices = [];
               } else {
                   choices = await param.source(engine, character, state.resolvedParams);
@@ -755,8 +720,7 @@ export class AsyncController {
               if (execResult.message) {
                   this.displayMessage(execResult.message);
               }
-              // The actual showBookReader call and character busy logic is now handled in takeTurn.
-              // This part just displays the message.
+              await this.showBookReader(execResult.book);
           } else {
               if (execResult.message) {
                   this.displayMessage(execResult.message);

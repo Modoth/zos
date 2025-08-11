@@ -24,7 +24,7 @@ export const libraryData = {
       youAreIn: '你身处 {0}。',
       otherCharacters: '此处还有: {0}',
       noOneElse: '此处再无他人。',
-      goTo: '前往...', 
+      goTo: '前往...',
       movedTo: '你行至 {0}。',
       characterArrived: '{0} 来到了此地。',
       characterLeft: '{0} 离开了此地。',
@@ -59,7 +59,7 @@ export const libraryData = {
       connectLocationAction: '连接',
       disconnectLocationAction: '断开',
       enterLocationName: '输入新地点名称:',
-      enterNewLocationName: '为 {0} 输入新名称:', 
+      enterNewLocationName: '为 {0} 输入新名称:',
       createdLocation: '已营造新地点: {0}',
       destroyedLocation: '已摧毁地点: {0}',
       renamedLocation: '已将“{0}”更名为“{1}”。',
@@ -98,26 +98,7 @@ export const libraryData = {
       renamedItem: '已将 {0} 重命名为 {1}。',
       modifiedItem: '已修改 {0} 的属性。',
       invalidJson: '无效的JSON格式。',
-      enterReadingProgress: '输入当前阅读进度（例如：50%）：',
-      overallReadingProgress: '总阅读进度',
-      notStarted: '未开始'
     },
-  },
-  timeFormatter: (totalTicks) => {
-    const shichenNames = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
-    const ticksPerMinute = 1; // 1 tick = 1 minute
-    const ticksPerHour = 60 * ticksPerMinute;
-    const ticksPerDay = 24 * ticksPerHour;
-
-    const day = Math.floor(totalTicks / ticksPerDay) + 1;
-    const currentHour = Math.floor((totalTicks % ticksPerDay) / ticksPerHour);
-
-    // Calculate shichen index based on 23:00-01:00 as 子时 (index 0)
-    // This formula maps 23,0 to index 0; 1,2 to index 1; etc.
-    const shichenIndex = Math.floor((currentHour + 1) / 2) % 12;
-    const shichenName = shichenNames[shichenIndex];
-
-    return `第${day}日 ${shichenName}时`;
   },
   template: {
     world: {
