@@ -4,6 +4,36 @@ import { GameEngine } from './game/GameEngine.js'
 import { AsyncController } from './game/controllers/AsyncController.js'
 import { loadLocaleData, setLocale } from './i18n/i18n.js'
 
+/**
+ * A simple hashing function to convert a string into a number for the seed.
+ * @param {string} str The string to hash.
+ * @returns {number} A 32-bit integer hash.
+ */
+function stringToSeed(str) {
+  let hash = 0
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i)
+    hash = (hash << 5) - hash + char
+    hash |= 0 // Convert to 32bit integer
+  }
+  return hash
+}
+
+/**
+ * Creates a seeded pseudo-random number generator (PRNG).
+ * We use the mulberry32 algorithm, which is simple and effective for this purpose.
+ * @param {number} seed The initial seed.
+ * @returns {function(): number} A function that returns a random number between 0 and 1, just like Math.random().
+ */
+function seededRandom(seed) {
+  return function () {
+    let t = (seed += 0x6d2b79f5)
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 export class App {
   constructor(root) {
     this.root = root
@@ -18,8 +48,9 @@ export class App {
     this.minimapCanvas = document.getElementById('minimapCanvas')
     this.minimapCtx = this.minimapCanvas.getContext('2d')
     this.minimapSubtitle = document.getElementById('minimapSubtitle')
-    this.characterTabs = document.getElementById('character-tabs')
-    this.characterTabContent = document.getElementById('character-tab-content')
+    this.characterInfoContainer = document.getElementById(
+      'character-info-container',
+    )
     this.topHeader = document.getElementById('topHeader')
     this.topHeaderTitle = document.getElementById('topHeaderTitle')
     this.themeStyleLink = document.getElementById('theme-style')
@@ -45,7 +76,6 @@ export class App {
 
     // Templates
     this.templates = {
-      characterTab: document.getElementById('character-tab-template'),
       characterContent: document.getElementById('character-content-template'),
       propertyGroup: document.getElementById('property-group-template'),
       infoItem: document.getElementById('info-item-template'),
@@ -56,8 +86,9 @@ export class App {
     this.subtitleTimeout = null
     this.locationPositions = new Map()
     this.minimapClickableAreas = []
-    this.activeCharacterTabs = new Set()
+    this.activeCharacterId = null
     this._librarySelectionHandler = null
+    this.layoutSeed = 0
 
     // Minimap animation state
     this.lastPlayerLocationId = null
@@ -118,7 +149,6 @@ export class App {
       'click',
       this.handleMinimapClick.bind(this),
     )
-    this.characterTabs.addEventListener('click', this.handleTabClick.bind(this))
     window.addEventListener('resize', this.resizeMinimap.bind(this))
     this.topHeader.addEventListener('click', () => {
       // If a game is in progress, show library selection for changing themes.
@@ -255,10 +285,7 @@ export class App {
 
         const engineState = this.engine.serialize()
         engineState.ui = {
-          activeTabs: Array.from(this.activeCharacterTabs),
-          activeTabId:
-            this.characterTabs.querySelector('.active')?.dataset.characterId ||
-            this.engine.player.id,
+          activeCharacterId: this.activeCharacterId || this.engine.player.id,
         }
 
         const characterDefinitions = this.engine.characters.map((char) => {
@@ -333,26 +360,29 @@ export class App {
       title: data.fileName,
       readerConfig: loadedLibraryData.reader,
       locales: loadedLibraryData.locales,
+      time: loadedLibraryData.time,
       world: data.world,
       items: data.items,
       characters: data.characters,
     }
 
-    this._initializeGame(libraryData, data.engineState)
+    await this._initializeGame(libraryData, data.engineState)
   }
 
   _commonGameSetup() {
     this.outputEl.innerHTML = ''
     this.actionsEl.innerHTML = ''
-    this.characterTabs.innerHTML = ''
-    this.characterTabContent.innerHTML = ''
-    this.activeCharacterTabs.clear()
+    this.characterInfoContainer.innerHTML = ''
+    this.activeCharacterId = null
     this.locationPositions.clear()
+
+    const contentEl = this.templates.characterContent.content.cloneNode(true)
+    this.characterInfoContainer.appendChild(contentEl)
 
     const updateUICallback = () => {
       if (!this.engine) return
       this.drawMinimap()
-      this.updateAllCharacterTabs()
+      this.updateCharacterInfoPanel()
     }
 
     this.playerController = new AsyncController(
@@ -360,7 +390,7 @@ export class App {
       this.actionsEl,
       this.showSubtitle.bind(this),
       updateUICallback,
-      this.openCharacterTab.bind(this),
+      this.showCharacterInfo.bind(this),
       this.showBookReader.bind(this),
       this.recalculateMinimapLayout.bind(this),
       this.promptForText.bind(this),
@@ -369,7 +399,22 @@ export class App {
     )
   }
 
-  _initializeGame(libraryData, engineState = null) {
+  async _initializeGame(libraryData, engineState = null) {
+    if (typeof $file?.path === 'function') {
+      try {
+        const path = await $file.path()
+        this.layoutSeed = stringToSeed(path)
+      } catch (e) {
+        console.warn(
+          'Could not get file path for seed, falling back to library ID.',
+          e,
+        )
+        this.layoutSeed = stringToSeed(libraryData.id)
+      }
+    } else {
+      this.layoutSeed = stringToSeed(libraryData.id)
+    }
+
     this.librarySelectionOverlay.classList.add('hidden')
     this.appContainer.classList.remove('hidden')
 
@@ -387,19 +432,13 @@ export class App {
   }
 
   _finishGameSetup(engineState = null) {
-    if (engineState && engineState.ui && engineState.ui.activeTabs) {
-      engineState.ui.activeTabs.forEach((charId) => {
-        const char = this.engine.characters.find((c) => c.id === charId)
-        if (char) this.openCharacterTab(char)
-      })
-    }
-    this.openCharacterTab(this.engine.player, false)
+    const initialCharId =
+      engineState?.ui?.activeCharacterId || this.engine.player.id
+    const initialChar =
+      this.engine.characters.find((c) => c.id === initialCharId) ||
+      this.engine.player
+    this.showCharacterInfo(initialChar)
     this.playerController.updateUI()
-    if (engineState && engineState.ui && engineState.ui.activeTabId) {
-      this.switchTab(engineState.ui.activeTabId)
-    } else {
-      this.switchTab(this.engine.player.id)
-    }
     this.resizeMinimap() // Set initial size
   }
 
@@ -408,10 +447,7 @@ export class App {
 
     const engineState = this.engine.serialize()
     engineState.ui = {
-      activeTabs: Array.from(this.activeCharacterTabs),
-      activeTabId:
-        this.characterTabs.querySelector('.active')?.dataset.characterId ||
-        this.engine.player.id,
+      activeCharacterId: this.activeCharacterId || this.engine.player.id,
     }
 
     // Create character definitions from the live character objects
@@ -447,52 +483,52 @@ export class App {
     }, 4000)
   }
 
-  async showBookReader(book) {
-    return new Promise(async (resolve) => {
-      this.bookReaderTitle.textContent = book.name
-      this.bookReaderOverlay.classList.remove('hidden')
+  async showBookReader(book, onComplete) {
+    this.bookReaderTitle.textContent = book.name
+    this.bookReaderOverlay.classList.remove('hidden')
 
-      // Reset iframe
+    // Reset iframe
+    this.bookReaderIframe.src = 'about:blank'
+    delete this.bookReaderIframe.srcdoc
+
+    if (book.meta.id) {
+      let id = book.meta.id
+      if (this.readerConfig?.themes) {
+        try {
+          const ids = JSON.parse(id)
+          if (typeof ids[ids.length - 1] !== 'object') {
+            ids.push({})
+          }
+          const cfg = ids[ids.length - 1]
+          cfg.args = cfg.args ?? {}
+          cfg.args.themes = this.readerConfig.themes
+          id = JSON.stringify(ids)
+        } catch (error) {}
+        this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
+      }
+    } else if (book.meta && book.meta.url) {
+      this.bookReaderIframe.src = book.meta.url
+    } else if (book.meta.content) {
+      this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
+    } else {
+      this.bookReaderIframe.srcdoc = '(Empty Book)'
+    }
+
+    const closeHandler = () => {
+      cleanup()
+      if (onComplete) {
+        onComplete();
+      }
+    }
+
+    const cleanup = () => {
+      this.bookReaderOverlay.classList.add('hidden')
       this.bookReaderIframe.src = 'about:blank'
       delete this.bookReaderIframe.srcdoc
+      this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
+    }
 
-      if (book.meta.id) {
-        let id = book.meta.id
-        if (this.readerConfig?.themes) {
-          try {
-            const ids = JSON.parse(id)
-            if (typeof ids[ids.length - 1] !== 'object') {
-              ids.push({})
-            }
-            const cfg = ids[ids.length - 1]
-            cfg.args = cfg.args ?? {}
-            cfg.args.themes = this.readerConfig.themes
-            id = JSON.stringify(ids)
-          } catch (error) {}
-          this.bookReaderIframe.src = `/static/entry.html?embedui#${id}`
-        }
-      } else if (book.meta && book.meta.url) {
-        this.bookReaderIframe.src = book.meta.url
-      } else if (book.meta.content) {
-        this.bookReaderIframe.srcdoc = `<pre style="white-space: pre-wrap; word-break: break-word;">${book.meta.content}</pre>`
-      } else {
-        this.bookReaderIframe.srcdoc = '(Empty Book)'
-      }
-
-      const closeHandler = () => {
-        cleanup()
-        resolve()
-      }
-
-      const cleanup = () => {
-        this.bookReaderOverlay.classList.add('hidden')
-        this.bookReaderIframe.src = 'about:blank'
-        delete this.bookReaderIframe.srcdoc
-        this.bookReaderCloseBtn.removeEventListener('click', closeHandler)
-      }
-
-      this.bookReaderCloseBtn.addEventListener('click', closeHandler)
-    })
+    this.bookReaderCloseBtn.addEventListener('click', closeHandler)
   }
 
   async promptForText(title, defaultValue = '') {
@@ -635,6 +671,9 @@ export class App {
 
   calculateMinimapLayout() {
     if (!this.engine || !this.engine.systems.get('geo')) return
+
+    const random = seededRandom(this.layoutSeed)
+
     const { world } = this.engine.systems.get('geo')
     if (world.length === 0) return
 
@@ -643,8 +682,8 @@ export class App {
     const nodes = world.map((loc) => ({
       id: loc.id,
       loc: loc,
-      x: Math.random() * 1000 - 500, // Random initial positions
-      y: Math.random() * 1000 - 500,
+      x: random() * 1000 - 500, // Use the seeded random function
+      y: random() * 1000 - 500, // Use the seeded random function
       vx: 0,
       vy: 0,
     }))
@@ -1243,7 +1282,7 @@ export class App {
     if (!clickedArea) return
 
     if (clickedArea.type === 'character') {
-      this.openCharacterTab(clickedArea.data)
+      this.showCharacterInfo(clickedArea.data)
       return
     }
 
@@ -1268,86 +1307,24 @@ export class App {
     }
   }
 
-  handleTabClick(event) {
-    const tab = event.target.closest('.character-tab')
-    if (!tab) return
-    const characterId = tab.dataset.characterId
-    if (event.target.matches('.close-tab-button'))
-      this.closeCharacterTab(characterId)
-    else this.switchTab(characterId)
+  showCharacterInfo(character) {
+    if (!character) return
+    this.activeCharacterId = character.id
+    this.updateCharacterInfoPanel()
   }
 
-  openCharacterTab(character, isClosable = true) {
-    if (character.id === this.engine.player.id) {
-      isClosable = false
-    }
-
-    if (this.activeCharacterTabs.has(character.id)) {
-      this.switchTab(character.id)
+  updateCharacterInfoPanel() {
+    if (!this.activeCharacterId) return
+    const character = this.engine.characters.find(
+      (c) => c.id === this.activeCharacterId,
+    )
+    if (!character) {
+      // If the active character is gone (e.g., removed by build action), default to player
+      this.showCharacterInfo(this.engine.player)
       return
     }
 
-    // Limit non-player tabs to 2
-    if (character.id !== this.engine.player.id) {
-      const npcTabs = Array.from(this.activeCharacterTabs).filter(
-        (id) => id !== this.engine.player.id,
-      )
-      if (npcTabs.length >= 2) {
-        const oldestNpcTabId = npcTabs[0]
-        this.closeCharacterTab(oldestNpcTabId)
-      }
-    }
-
-    this.activeCharacterTabs.add(character.id)
-
-    const tabEl =
-      this.templates.characterTab.content.cloneNode(true).firstElementChild
-    tabEl.dataset.characterId = character.id
-    tabEl.querySelector('.tab-name').textContent = character.name
-    if (!isClosable) tabEl.querySelector('.close-tab-button').remove()
-    this.characterTabs.appendChild(tabEl)
-
-    const contentEl =
-      this.templates.characterContent.content.cloneNode(true).firstElementChild
-    contentEl.dataset.characterId = character.id
-    this.characterTabContent.appendChild(contentEl)
-
-    this.updateCharacterInfoPanel(character)
-    this.switchTab(character.id)
-  }
-
-  closeCharacterTab(characterId) {
-    this.activeCharacterTabs.delete(characterId)
-    const tab = this.characterTabs.querySelector(
-      `[data-character-id="${characterId}"]`,
-    )
-    const content = this.characterTabContent.querySelector(
-      `[data-character-id="${characterId}"]`,
-    )
-    const wasActive = tab && tab.classList.contains('active')
-    if (tab) tab.remove()
-    if (content) content.remove()
-    if (wasActive && this.activeCharacterTabs.size > 0)
-      this.switchTab(this.engine.player.id)
-  }
-
-  switchTab(characterId) {
-    this.characterTabs
-      .querySelectorAll('.character-tab')
-      .forEach((t) =>
-        t.classList.toggle('active', t.dataset.characterId === characterId),
-      )
-    this.characterTabContent
-      .querySelectorAll('.content-pane')
-      .forEach((p) =>
-        p.classList.toggle('active', p.dataset.characterId === characterId),
-      )
-  }
-
-  updateCharacterInfoPanel(character) {
-    const contentPane = this.characterTabContent.querySelector(
-      `.content-pane[data-character-id="${character.id}"]`,
-    )
+    const contentPane = this.characterInfoContainer.querySelector('.content-pane')
     if (!contentPane) return
     contentPane.querySelector('.char-info-name').textContent = character.name
     const propertiesContainer = contentPane.querySelector(
@@ -1382,12 +1359,5 @@ export class App {
       }
       propertiesContainer.appendChild(groupEl)
     }
-  }
-
-  updateAllCharacterTabs() {
-    this.activeCharacterTabs.forEach((charId) => {
-      const character = this.engine.characters.find((c) => c.id === charId)
-      if (character) this.updateCharacterInfoPanel(character)
-    })
   }
 }

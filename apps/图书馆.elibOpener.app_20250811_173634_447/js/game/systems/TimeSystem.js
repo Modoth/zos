@@ -14,7 +14,8 @@ export class TimeSystem extends GameSystem {
     }
 
     createAgent(character) {
-        const agent = new TimeAgent(character, this);
+        const timeConfig = this.engine.libraryData.time;
+        const agent = new TimeAgent(character, this, timeConfig);
         return { key: 'time', agent };
     }
 

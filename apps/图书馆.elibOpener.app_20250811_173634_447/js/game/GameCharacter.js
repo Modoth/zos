@@ -5,6 +5,7 @@ export class GameCharacter {
         this.type = type || 'person';
         this.agents = new Map(); // Key is unique string (e.g. 'geo', 'controller.ai'), value is Agent instance
         this.busyUntilTick = 0;
+        this.isReading = false;
     }
 
     addAgent(key, agent) {
@@ -39,7 +40,7 @@ export class GameCharacter {
     }
 
     isBusy(currentTick) {
-        return currentTick < this.busyUntilTick;
+        return currentTick < this.busyUntilTick || this.isReading;
     }
 
     serialize(isPlayer = false) {
@@ -54,7 +55,8 @@ export class GameCharacter {
             type: this.type,
             isPlayer: isPlayer,
             agents: serializedAgents,
-            busyUntilTick: this.busyUntilTick
+            busyUntilTick: this.busyUntilTick,
+            isReading: this.isReading
         };
     }
 }

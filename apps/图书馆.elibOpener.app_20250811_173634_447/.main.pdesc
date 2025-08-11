@@ -68,6 +68,8 @@ the modifyItem action receive the character and a item from that character and a
 
 when addItem or modifyItem in the BuildSystem, edit the meta through a table view, the meta is a list of keyvalue pair, use a table to edit this list of keys and values, and generate a new meta object
 
+allow the libraries to use their own datetime string in timesystem agent to fit their themes, for cangjingge, use 农历 and 时辰
 
+change the useItem into a long time action, it won't stop until close the book viewer. go during this reading time, the game loop continue to run and won't wait player's actions
 
-
+after reading a book, let the use to select the reading progress of this the book, this is a percentage value, and save in item.meta.progress, and will display beyond the item's name in the ui

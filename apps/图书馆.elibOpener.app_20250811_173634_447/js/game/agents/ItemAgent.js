@@ -2,6 +2,15 @@ import { Item } from '../items/Item.js';
 import { Agent } from './Agent.js';
 import { t } from '../../i18n/i18n.js';
 
+function formatItemNameForChoice(item) {
+    let text = item.name;
+    if (item.meta && typeof item.meta.progress !== 'undefined') {
+        text += ` (${item.meta.progress}%)`;
+    }
+    item.text = text;
+    return item;
+}
+
 export class ItemAgent extends Agent {
   constructor(character) {
     super(character);
@@ -39,7 +48,7 @@ export class ItemAgent extends Agent {
             type: 'Item',
             source: async (engine, character, resolvedParams) => {
                 const targetAgent = resolvedParams.targetCharacter.getAgent('item');
-                return targetAgent ? targetAgent.backpack.map(i => { i.text = i.name; return i; }) : [];
+                return targetAgent ? targetAgent.backpack.map(formatItemNameForChoice) : [];
             }
           }
         ],
@@ -70,7 +79,7 @@ export class ItemAgent extends Agent {
             type: 'Item',
             source: async (engine, character) => {
               const itemAgent = character.getAgent('item');
-              return itemAgent.backpack.map((i) => { i.text = i.name; return i; });
+              return itemAgent.backpack.map(formatItemNameForChoice);
             },
           },
         ],
@@ -84,7 +93,7 @@ export class ItemAgent extends Agent {
         id: 'item.use',
         text: t('useItemAction', 'Use...'),
         system: t('itemSystem', 'Items'),
-        timeCost: 10, // Reading takes time
+        timeCost: 1, // It costs 1 tick to initiate reading, which ends the player's turn.
         disabled: !canUse,
         parameters: [
           {
@@ -94,15 +103,47 @@ export class ItemAgent extends Agent {
               const itemAgent = character.getAgent('item');
               return itemAgent.backpack
                 .filter((i) => i.isUsable)
-                .map((i) => { i.text = i.name; return i; });
+                .map(formatItemNameForChoice);
             },
           },
         ],
         execute: (engine, character, params) => {
+            character.isReading = true;
+            const item = params.item;
             return {
                 type: 'read',
-                book: params.item,
-                message: t('usedItem', 'You spend some time reading {0}.', params.item.name)
+                book: item,
+                message: t('usedItem', 'You begin reading {0}.', item.name),
+                onComplete: async () => {
+                    character.isReading = false;
+                    const playerController = engine.systems.get('controller').playerController;
+                    playerController.displayMessage(t('finishedReading', 'You finish reading {0}.', item.name));
+
+                    const progressInput = await playerController.promptForText(
+                        t('enterReadingProgress', 'Enter your reading progress for "{0}" (%):', item.name),
+                        String(item.meta.progress || '0')
+                    );
+
+                    if (progressInput !== null) {
+                        let progress = parseInt(progressInput, 10);
+                        if (!isNaN(progress) && progress >= 0 && progress <= 100) {
+                            if (!item.meta) item.meta = {};
+                            item.meta.progress = progress;
+
+                            // Also update the definition for persistence
+                            if (engine.libraryData.items[item.id]) {
+                                if (!engine.libraryData.items[item.id].meta) {
+                                    engine.libraryData.items[item.id].meta = {};
+                                }
+                                engine.libraryData.items[item.id].meta.progress = progress;
+                            }
+
+                            playerController.displayMessage(t('progressSaved', 'Progress for "{0}" saved as {1}%.', item.name, progress));
+                        } else {
+                            playerController.displayMessage(t('invalidProgress', 'Invalid progress value. Must be a number between 0 and 100.'));
+                        }
+                    }
+                }
             };
         },
       },
@@ -118,7 +159,13 @@ export class ItemAgent extends Agent {
             key: t('backpack', 'Backpack'),
             value:
               this.backpack.length > 0
-                ? this.backpack.map((item) => item.name).join(', ')
+                ? this.backpack.map((item) => {
+                    let name = item.name;
+                    if (item.meta && typeof item.meta.progress !== 'undefined') {
+                        name += ` (${item.meta.progress}%)`;
+                    }
+                    return name;
+                  }).join(', ')
                 : t('empty', 'Empty'),
           },
         ],

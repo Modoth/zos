@@ -93,41 +93,6 @@ h3 {
     background-color: rgba(0,0,0,0.015);
 }
 
-.character-tabs {
-    border-bottom: 1px solid var(--tft-border-dark);
-}
-
-.character-tab {
-    background-color: transparent;
-    color: var(--tft-text-dim);
-    border: 1px solid transparent;
-    border-bottom: 1px solid var(--tft-border-dark);
-    border-radius: 4px 4px 0 0;
-    margin-bottom: -1px;
-    padding-bottom: 9px;
-    transition: all 0.2s ease-in-out;
-}
-
-.character-tab:hover {
-    color: var(--tft-primary-green);
-}
-
-.character-tab.active {
-    background-color: var(--panel-bg-color);
-    color: var(--tft-text-main);
-    border-color: var(--tft-border-dark);
-    border-bottom: 1px solid var(--panel-bg-color);
-    font-weight: 500;
-}
-
-.close-tab-button {
-    color: var(--tft-text-dim);
-}
-
-.close-tab-button:hover {
-    color: var(--tft-text-main);
-}
-
 .property-group summary {
     color: var(--tft-text-dim);
     font-weight: bold;
@@ -141,19 +106,19 @@ h3 {
     color: var(--subtle-text-color);
 }
 
-.library-selection-overlay,.text-input-overlay,.table-input-overlay {
+.library-selection-overlay,.text-input-overlay,.table-input-overlay,.slider-input-overlay {
     background-color: rgba(244, 240, 232, 0.7);
     backdrop-filter: blur(4px);
 }
 
-.library-selection-container,.text-input-container,.table-input-container {
+.library-selection-container,.text-input-container,.table-input-container,.slider-input-container {
     background: var(--panel-bg-color);
     border: 1px solid var(--tft-border-dark);
     box-shadow: 0 4px 15px var(--tft-shadow-color);
     border-radius: 6px;
 }
 
-.library-selection-container h2,.text-input-container h2,.table-input-container h2,#book-reader-title {
+.library-selection-container h2,.text-input-container h2,.table-input-container h2,.slider-input-container h2,#book-reader-title {
     color: var(--gold-color);
     text-shadow: 0 1px 1px rgba(255, 255, 255, 0.7);
 }
@@ -205,7 +170,7 @@ h3 {
     box-shadow: 0 0 4px var(--primary-color);
 }
 
-.text-input-button,.table-input-button {
+.text-input-button,.table-input-button,.slider-input-button {
     background: var(--tft-button-bg);
     color: var(--tft-text-main);
     border: 1px solid var(--tft-border-dark);
@@ -214,18 +179,18 @@ h3 {
     box-shadow: 0 1px 2px var(--tft-shadow-color);
 }
 
-.text-input-button:hover,.table-input-button:hover {
+.text-input-button:hover,.table-input-button:hover,.slider-input-button:hover {
     background: var(--tft-button-hover-bg);
 }
 
-.text-input-button.primary,.table-input-button.primary {
+.text-input-button.primary,.table-input-button.primary,.slider-input-button.primary {
     background-color: var(--tft-primary-green);
     color: var(--primary-text-color);
     border-color: var(--tft-primary-green);
     text-shadow: 0 -1px 1px rgba(0,0,0,0.2);
 }
 
-.text-input-button.primary:hover,.table-input-button.primary:hover {
+.text-input-button.primary:hover,.table-input-button.primary:hover,.slider-input-button.primary:hover {
     background: var(--tft-primary-green-hover);
 }
 

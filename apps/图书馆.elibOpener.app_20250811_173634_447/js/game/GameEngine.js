@@ -167,6 +167,8 @@ export class GameEngine {
     // Deserialize Characters
     this.characters = state.characters.map((charData) => {
       const character = new GameCharacter(charData.id, charData.name, charData.type);
+      character.busyUntilTick = charData.busyUntilTick || 0;
+      character.isReading = charData.isReading || false;
       if (charData.isPlayer) this.player = character;
       return character;
     });

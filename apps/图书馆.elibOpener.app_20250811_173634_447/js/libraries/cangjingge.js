@@ -2,6 +2,9 @@ export const libraryData = {
   id: 'cangjingge',
   name: '藏经阁',
   theme: 'libraries/cangjingge.css',
+  time: {
+    format: 'cangjingge_lunar',
+  },
   reader: {
     themes: {
       fontSize: 18,
@@ -39,7 +42,12 @@ export const libraryData = {
       interactAction: '交互',
       observeAction: '观察',
       useItemAction: '阅览',
-      usedItem: '你花了一些时间阅览《{0}》。',
+      usedItem: '你开始阅览《{0}》。',
+      finishedReading: '你阅览完毕《{0}》。',
+      enterReadingProgress: '为《{0}》输入阅读进度 (%):',
+      progressSaved: '《{0}》的进度已保存为 {1}%。',
+      invalidProgress: '无效的进度值。必须是0到100之间的数字。',
+      readingStatus: '阅览中...',
       askItemAction: '求取',
       askedForItem: '你从 {1} 处求得《{0}》。',
       tookItemFrom: '你从书架上取下了《{0}》。',

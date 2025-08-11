@@ -11,6 +11,7 @@ export class AsyncController {
     recalculateMinimapLayoutCallback,
     promptForTextCallback,
     promptForTableCallback,
+    promptForSliderCallback,
     buttonTemplate
   ) {
     this.outputEl = outputEl;
@@ -23,6 +24,7 @@ export class AsyncController {
     this.recalculateMinimapLayout = recalculateMinimapLayoutCallback || (() => {});
     this.promptForText = promptForTextCallback || (() => Promise.resolve(null));
     this.promptForTable = promptForTableCallback || (() => Promise.resolve(null));
+    this.promptForSlider = promptForSliderCallback || (() => Promise.resolve(null));
     this.BREADCRUMB_CLICK_SYMBOL = Symbol('BREADCRUMB_CLICK');
     this.lastBreadcrumbs = null;
     this.currentMenuState = { view: 'SYSTEMS' };
@@ -77,6 +79,14 @@ export class AsyncController {
 
   async takeTurn(character, engine) {
     this.updateUI();
+    if (character.isReading) {
+      this.actionsEl.innerHTML = ''
+      const readingDiv = document.createElement('div')
+      readingDiv.className = 'action-group'
+      readingDiv.innerHTML = `<div class="action-group-breadcrumbs" style="padding-bottom: 0; margin-bottom: 0;">${t('readingStatus', 'Currently Reading...')}</div>`
+      this.actionsEl.appendChild(readingDiv)
+      return
+    }
     if (this.autopilotPath && this.autopilotPath.length > 0) {
         return this.executeAutopilotMove(character, engine);
     }
@@ -720,7 +730,7 @@ export class AsyncController {
               if (execResult.message) {
                   this.displayMessage(execResult.message);
               }
-              await this.showBookReader(execResult.book);
+              this.showBookReader(execResult.book, execResult.onComplete);
           } else {
               if (execResult.message) {
                   this.displayMessage(execResult.message);
