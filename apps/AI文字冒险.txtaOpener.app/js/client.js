@@ -141,7 +141,7 @@ export class TextAdventureClient {
     } else {
       // Otherwise, execute the action by sending to AI
       this.setLoading(true)
-      this.conversationHistory.push({ role: 'user', content: action.text })
+      this.conversationHistory.push({ role: 'user', content: action.id })
       this.logEntry(
         t('playerAction', 'Player: {0}', action.text),
         'player-action',
@@ -160,9 +160,8 @@ export class TextAdventureClient {
         type: 'json_schema',
         json_schema: {
           name: 'response_format',
-          strict: true,
+          strict: 'true',
           schema: {
-            $schema: 'http://json-schema.org/draft-07/schema#',
             type: 'object',
             properties: {
               gameText: {
@@ -170,47 +169,57 @@ export class TextAdventureClient {
                 description:
                   'The descriptive text of the current game scene, telling the player what is happening.',
               },
+              currentLocation: {
+                type: 'string',
+                description: 'The current location the player character',
+              },
               actionMenus: {
                 type: 'array',
-                description: 'A list of actions the player can take.',
-                items: { $ref: '#/definitions/action' },
+                description: 'A list of all actions the player can take.',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: {
+                      type: 'string',
+                      description:
+                        "A unique identifier for the action, like 'go_north' or 'take_sword'.",
+                    },
+                    path: {
+                      type: 'array',
+                      items: {
+                        type: 'string',
+                      },
+                      description: 'The path of the action in the menu.',
+                    },
+                  },
+                  required: ['id', 'path'],
+                },
               },
             },
             required: ['gameText', 'actionMenus'],
-            definitions: {
-              action: {
-                type: 'object',
-                properties: {
-                  text: {
-                    type: 'string',
-                    description: 'The display text for the action or menu.',
-                  },
-                  id: {
-                    type: 'string',
-                    description:
-                      "A unique identifier for the action, like 'go_north' or 'take_sword'.",
-                  },
-                  actionMenus: {
-                    type: 'array',
-                    description: 'A nested list of actions for submenus.',
-                    items: { $ref: '#/definitions/action' },
-                  },
-                },
-                required: ['text', 'id'],
-              },
-            },
           },
         },
       }
 
-      // Call LLM
-      const response = await $ai.chat({
-        messages: this.conversationHistory,
-        response_format: responseFormat,
-      })
+      let response, responseData
+      const tryChat = async () => {
+        response = await $ai.chat({
+          messages: this.conversationHistory.slice(-1),
+          response_format: responseFormat,
+        })
 
-      // Parse and process response
-      const responseData = JSON.parse(response)
+        // Parse and process response
+        responseData = JSON.parse(response)
+      }
+      try {
+        await tryChat()
+      } catch (error) {
+        console.error('Error during AI chat:', error, 'Try a second time.')
+        const errorText = `Error: ${error.message}. Try a second time.`
+        this.logEntry(errorText, 'error')
+        await tryChat()
+      }
+
       this.conversationHistory.push({ role: 'assistant', content: response })
 
       this.updateUI(responseData.gameText, responseData.actionMenus)
@@ -228,12 +237,42 @@ export class TextAdventureClient {
     }
   }
 
+  buildActionTree(flatActions) {
+    const root = []
+
+    for (const action of flatActions) {
+      if (!action.path || action.path.length === 0) continue
+
+      let currentLevel = root
+
+      for (let i = 0; i < action.path.length; i++) {
+        const pathPart = action.path[i]
+        let node = currentLevel.find((n) => n.text === pathPart)
+
+        if (!node) {
+          node = {
+            text: pathPart,
+            actionMenus: [],
+          }
+          currentLevel.push(node)
+        }
+
+        if (i === action.path.length - 1) {
+          node.id = action.id
+        }
+
+        currentLevel = node.actionMenus
+      }
+    }
+    return root
+  }
+
   updateUI(gameText, actions) {
     // Update main game text display
     this.gameTextEl.innerHTML = gameText.replace(/\n/g, '<br>')
 
-    // Reset the action tree and breadcrumbs to the new top-level menu
-    this.actionTree = actions || []
+    // Convert flat action list to a nested tree structure
+    this.actionTree = this.buildActionTree(actions || [])
     this.menuBreadcrumbs = [
       { text: t('actionsTitle', 'Actions'), actions: this.actionTree },
     ]

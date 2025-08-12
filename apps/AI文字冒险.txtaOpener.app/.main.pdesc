@@ -31,4 +31,4 @@ set a schema of required data format to $ai.chat like this
 
 modify the actionMenus can be nested
 
-update the action render logic to fit the actionMenus format in the responseFormat.
+the actionMenus from server is a flat array of menuitem, use their path properties to render a nested menu on the ui , do not modify the json_schema, 

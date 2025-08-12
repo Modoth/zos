@@ -146,7 +146,11 @@ function _() {
         if (!isStructuredOutputEnabled) {
           structuredOutputToggleBtn.click()
         }
-        ;(await waitForElement('[data-test-id="structuredOutputTooltip"] mat-slide-toggle ~ button')).click()
+        ;(
+          await waitForElement(
+            '[data-test-id="structuredOutputTooltip"] mat-slide-toggle ~ button',
+          )
+        ).click()
         ;(
           await waitForElement(
             '.edit-schema-dialog .mat-mdc-tab-labels > div:first-child',
