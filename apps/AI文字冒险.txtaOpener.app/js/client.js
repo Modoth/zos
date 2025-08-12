@@ -32,6 +32,10 @@ export class TextAdventureClient {
     this.themeStyleLink = document.getElementById('theme-style')
     this.minimapCanvas = document.getElementById('minimap-canvas')
     this.minimapCtx = this.minimapCanvas.getContext('2d')
+    this.playerStatsOverlay = document.getElementById('player-stats-overlay')
+    this.sceneSubtitleContainer = document.getElementById(
+      'scene-subtitle-container',
+    )
 
     // Input Overlays
     this.textInputOverlay = document.getElementById('text-input-overlay')
@@ -55,12 +59,23 @@ export class TextAdventureClient {
 
     // Templates
     this.buttonTemplate = document.getElementById('action-button-template')
+    this.statItemTemplate = document.getElementById('player-stat-item-template')
 
     // State
     this.conversationHistory = []
     this.isLoading = false
     this.actionTree = []
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
+    this.playerStats = []
+    this.playerInventory = []
+    this.maxSubtitles = 4
+    this.subtitleQueue = []
+    this.subtitleTimer = null
+    this.subtitleInterval = 500 // Time in ms between new subtitles
+    this.subtitleHideTimer = null
+    this.subtitleHideDelay = 2500 // Time to wait before hiding container
+    this.contextMenuEl = null
+    this.hideDisplayTimeout = null
 
     // Minimap State
     this.mapData = {
@@ -131,6 +146,7 @@ export class TextAdventureClient {
       'click',
       this.showDescriptionEditor.bind(this),
     )
+    document.addEventListener('click', this.handleDocumentClick.bind(this))
   }
 
   async startGame() {
@@ -189,6 +205,7 @@ export class TextAdventureClient {
       'game-response',
     )
     this.resizeMinimap()
+    this.renderPlayerStats()
     await this.getNextStep()
   }
 
@@ -312,6 +329,24 @@ export class TextAdventureClient {
                       required: ['name', 'value'],
                     },
                   },
+                  inventory: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        name: {
+                          type: 'string',
+                        },
+                        description: {
+                          type: 'string',
+                        },
+                        count: {
+                          type: 'string',
+                        },
+                      },
+                      required: ['name', 'count', 'description'],
+                    },
+                  },
                   location: {
                     type: 'object',
                     properties: {
@@ -327,7 +362,7 @@ export class TextAdventureClient {
                     required: ['id', 'name'],
                   },
                 },
-                required: ['role', 'location', 'stats'],
+                required: ['role', 'location', 'stats', 'inventory'],
               },
               actions: {
                 type: 'array',
@@ -382,11 +417,22 @@ export class TextAdventureClient {
         this.updateMapState(responseData.player.location)
       }
 
-      this.updateUI(responseData.game, responseData.actions)
+      if (responseData.player.stats) {
+        this.playerStats = responseData.player.stats
+      } else {
+        this.playerStats = []
+      }
+      if (responseData.player.inventory) {
+        this.playerInventory = responseData.player.inventory
+      } else {
+        this.playerInventory = []
+      }
       this.logEntry(
         t('gameResponse', 'Game: {0}', responseData.game.scene),
         'game-response',
       )
+      this.showSceneSubtitle(responseData.game.scene)
+      this.updateUI(responseData.game, responseData.actions)
     } catch (error) {
       console.error('Error during AI chat:', error)
       const errorText = `Error: ${error.message}. Please check your setup.`
@@ -462,6 +508,7 @@ export class TextAdventureClient {
 
     this.menuBreadcrumbs = newBreadcrumbs
     this.renderCurrentMenu()
+    this.renderPlayerStats()
   }
 
   renderCurrentMenu() {
@@ -541,6 +588,134 @@ export class TextAdventureClient {
     this.actionsEl.querySelectorAll('.action-button').forEach((button) => {
       button.disabled = isLoading
     })
+  }
+
+  showSceneSubtitle(text) {
+    if (!this.sceneSubtitleContainer) return
+
+    // Cancel any ongoing hide process
+    clearTimeout(this.subtitleTimer)
+    clearTimeout(this.subtitleHideTimer)
+    if (this.hideDisplayTimeout) {
+      clearTimeout(this.hideDisplayTimeout)
+      this.hideDisplayTimeout = null
+    }
+
+    // Make container visible before calculating line splits
+    this.sceneSubtitleContainer.style.display = 'flex'
+    this.sceneSubtitleContainer.classList.remove('hiding')
+    this.sceneSubtitleContainer.innerHTML = ''
+
+    const splitIntoLinesByWidth = (textToSplit) => {
+      const containerWidth = this.sceneSubtitleContainer.clientWidth
+      if (containerWidth === 0 || !textToSplit || !textToSplit.trim()) {
+        return []
+      }
+
+      // Create a temporary element to measure text width
+      const tempEl = document.createElement('p')
+      tempEl.className = 'scene-subtitle-line'
+      // Apply styles that affect width calculation
+      tempEl.style.position = 'absolute'
+      tempEl.style.visibility = 'hidden'
+      tempEl.style.height = 'auto'
+      tempEl.style.width = 'auto'
+      tempEl.style.whiteSpace = 'nowrap'
+      this.sceneSubtitleContainer.appendChild(tempEl)
+
+      const hasChinese = /[\u4e00-\u9fa5]/.test(textToSplit)
+      const words = hasChinese
+        ? textToSplit.trim().split('')
+        : textToSplit.trim().split(/\s+/)
+      const separator = hasChinese ? '' : ' '
+
+      const lines = []
+      let currentLine = ''
+
+      for (const word of words) {
+        const testLine = currentLine
+          ? `${currentLine}${separator}${word}`
+          : word
+        tempEl.textContent = testLine
+
+        if (tempEl.clientWidth > containerWidth && currentLine) {
+          lines.push(currentLine)
+          currentLine = word
+        } else {
+          currentLine = testLine
+        }
+      }
+
+      if (currentLine) {
+        lines.push(currentLine)
+      }
+
+      this.sceneSubtitleContainer.removeChild(tempEl)
+      return lines
+    }
+
+    const lines = splitIntoLinesByWidth(text)
+    if (lines.length === 0) {
+      // If no lines, just hide container immediately
+      this.sceneSubtitleContainer.style.display = 'none'
+      return
+    }
+
+    this.subtitleQueue = lines
+    this._showNextSubtitle()
+  }
+
+  _showNextSubtitle() {
+    // The hide sequence logic, to be called when the queue is empty.
+    const scheduleHide = () => {
+      this.subtitleTimer = null
+      this.subtitleHideTimer = setTimeout(() => {
+        this.sceneSubtitleContainer.classList.add('hiding')
+        // After transition, set display to none to ensure it's truly gone
+        this.hideDisplayTimeout = setTimeout(() => {
+          if (this.sceneSubtitleContainer.classList.contains('hiding')) {
+            this.sceneSubtitleContainer.style.display = 'none'
+          }
+        }, 1000) // Match CSS transition duration
+      }, this.subtitleHideDelay)
+    }
+
+    if (this.subtitleQueue.length === 0) {
+      scheduleHide()
+      return
+    }
+
+    const lineText = this.subtitleQueue.shift()
+
+    // Only add element if there's text
+    if (lineText && lineText.trim()) {
+      const lineEl = document.createElement('p')
+      lineEl.className = 'scene-subtitle-line'
+      lineEl.textContent = lineText
+      this.sceneSubtitleContainer.appendChild(lineEl)
+
+      // Manage max lines
+      const children = Array.from(this.sceneSubtitleContainer.children)
+      const numToRemove = children.length - this.maxSubtitles
+
+      if (numToRemove > 0) {
+        for (let i = 0; i < numToRemove; i++) {
+          const oldLine = children[i]
+          oldLine.style.animation = 'subtitle-fade-out 0.5s ease-out forwards'
+          setTimeout(() => oldLine.remove(), 500) // Remove after animation
+        }
+      }
+    }
+
+    // Decide what to do next: show another line or start the hide timer
+    if (this.subtitleQueue.length > 0) {
+      this.subtitleTimer = setTimeout(
+        () => this._showNextSubtitle(),
+        this.subtitleInterval,
+      )
+    } else {
+      scheduleHide()
+    }
   }
 
   async showDescriptionEditor(event) {
@@ -629,6 +804,123 @@ export class TextAdventureClient {
       this.textInputCancelBtn.addEventListener('click', cancelHandler)
       this.textInputField.addEventListener('keydown', keydownHandler)
     })
+  }
+
+  renderPlayerStats() {
+    if (!this.playerStatsOverlay) return
+    const statsList = this.playerStatsOverlay.querySelector('.stats-list')
+    if (!statsList) return
+
+    statsList.innerHTML = ''
+
+    const stats = this.playerStats || []
+    const inventory = this.playerInventory || []
+
+    if (stats.length === 0 && inventory.length === 0) {
+      this.playerStatsOverlay.classList.add('hidden')
+      return
+    }
+
+    this.playerStatsOverlay.classList.remove('hidden')
+
+    stats.forEach((stat) => {
+      const statItemClone = this.statItemTemplate.content.cloneNode(true)
+      const statItem = statItemClone.querySelector('.player-stat-item')
+      statItem.querySelector('.stat-name').textContent = stat.name
+      statItem.querySelector('.stat-value').textContent = stat.value
+      statsList.appendChild(statItemClone)
+    })
+
+    inventory.forEach((item) => {
+      const statItemClone = this.statItemTemplate.content.cloneNode(true)
+      const statItem = statItemClone.querySelector('.player-stat-item')
+      statItem.classList.add('inventory-item')
+      statItem.dataset.tooltip =
+        item.description || t('noDescription', 'No description available.')
+
+      statItem.querySelector('.stat-name').textContent = item.name
+      statItem.querySelector('.stat-value').textContent = item.count
+
+      statItem.addEventListener('click', (event) => {
+        this.showContextMenu(event, item)
+      })
+
+      statsList.appendChild(statItemClone)
+    })
+  }
+
+  // --- Context Menu Methods ---
+  handleDocumentClick(event) {
+    // If a context menu exists and the click is outside of it, close it.
+    if (this.contextMenuEl && !this.contextMenuEl.contains(event.target)) {
+      this.closeContextMenu()
+    }
+  }
+
+  closeContextMenu() {
+    if (this.contextMenuEl) {
+      this.contextMenuEl.remove()
+      this.contextMenuEl = null
+    }
+  }
+
+  showContextMenu(event, item) {
+    event.preventDefault()
+    event.stopPropagation()
+
+    this.closeContextMenu() // Close any existing menu
+
+    const menu = document.createElement('div')
+    menu.className = 'context-menu'
+
+    const actions = [
+      { key: 'useItemAction', command: 'useItemAction' },
+      { key: 'dropItemAction', command: 'dropItemAction' },
+    ]
+
+    actions.forEach((action) => {
+      const menuItem = document.createElement('div')
+      menuItem.className = 'context-menu-item'
+      menuItem.textContent = t(action.key)
+      menuItem.addEventListener('click', (e) => {
+        e.stopPropagation()
+        this.closeContextMenu()
+        this.performItemAction(action.command, item.name)
+      })
+      menu.appendChild(menuItem)
+    })
+
+    this.root.appendChild(menu)
+    this.contextMenuEl = menu
+
+    // Position the menu
+    const menuWidth = menu.offsetWidth
+    const menuHeight = menu.offsetHeight
+    const rootWidth = this.root.clientWidth
+    const rootHeight = this.root.clientHeight
+
+    let x = event.clientX
+    let y = event.clientY
+
+    if (x + menuWidth > rootWidth) {
+      x = rootWidth - menuWidth - 5
+    }
+    if (y + menuHeight > rootHeight) {
+      y = rootHeight - menuHeight - 5
+    }
+
+    menu.style.left = `${x}px`
+    menu.style.top = `${y}px`
+  }
+
+  async performItemAction(action, itemName) {
+    if (this.isLoading) return
+
+    const text = `${t(action)} ${itemName}`
+    this.setLoading(true)
+    this.conversationHistory.push({ role: 'user', content: text })
+    this.logEntry(t('playerAction', 'Player: {0}', text), 'player-action')
+    await this.getNextStep()
   }
 
   // --- Minimap Methods ---
