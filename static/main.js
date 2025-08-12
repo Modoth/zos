@@ -80,7 +80,7 @@ const main = async () => {
       client: aiClient,
       config: config.ai,
     }
-    shell.createAIClient = async () => {
+    shell.createAIClient = async (id) => {
       const config = shell.ai.config
       if (config.domain) {
         const { default: FriendAIClient } = await import(
@@ -90,6 +90,7 @@ const main = async () => {
           utils: shell.utils,
           shell,
           config,
+          id,
         })
       } else {
         const openAIClient = shell.ai.client

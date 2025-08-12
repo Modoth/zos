@@ -276,7 +276,11 @@ function _() {
             cdata.think = think.join('')
           }
           if (data.length) {
-            cdata.data = data.join('')
+            cdata.data = data
+              .join('')
+              .trim()
+              .replace(/^```.*?\n?\s*\{/, '{')
+              .replace(/}\s*\n?\s*```$/, '}')
           }
           yield {
             cdata,

@@ -1,9 +1,10 @@
 export default class FriendAIClient {
-  constructor(domain, { utils, shell, config }) {
+  constructor(domain, { utils, shell, config, id }) {
     this.domain = domain
     this.utils = utils
     this.shell = shell
     this.config = config
+    this.id = id
   }
 
   async initFriend() {
@@ -24,8 +25,11 @@ export default class FriendAIClient {
         const io = await this.utils.loadLibrary('io', 'socket.io')
         const { v4 } = await import('../thirds/uuid.js')
         const CHANNEL_ID_KEY = `friendai::${this.domain}::channelid`
-        const channelId = sessionStorage.getItem(CHANNEL_ID_KEY) ?? v4()
-        sessionStorage.setItem(CHANNEL_ID_KEY, channelId)
+        const channelId =
+          this.id ?? sessionStorage.getItem(CHANNEL_ID_KEY) ?? v4()
+        if (!this.id) {
+          sessionStorage.setItem(CHANNEL_ID_KEY, channelId)
+        }
         const socketUrl = window.location.origin
         friendScript = `${socketScript}\n(${friendScript})({channelId:'${channelId}', socketUrl:'${socketUrl}'})`
         const s = new io()

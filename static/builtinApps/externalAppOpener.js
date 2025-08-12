@@ -212,12 +212,18 @@ const generateContext = (apiInfos, { wrapChangableObject }) => {
         window.$window.registerMenus = window.$registerMenus
         await postMessageAsync("${taskTypes.heartBeat}")
         if(window.$window?.raiseKeyDown){
+          const blackList = new Set(['z', 'x', 'c', 'v', 'a'])
           document.addEventListener('keydown', ev =>{
              if (!ev.composed || !ev.metaKey) return
-             ev.preventDefault()
-             ev.stopPropagation()
-             ev.stopImmediatePropagation()
+             
+             if(!blackList.has(ev.key)){
+               ev.preventDefault()
+               ev.stopPropagation()
+               ev.stopImmediatePropagation()
+             }
+            
              const { altKey, metaKey, shiftKey, ctrlKey, key, composed } = ev
+             console.log( { altKey, metaKey, shiftKey, ctrlKey, key, composed })
              window.$window.raiseKeyDown( { altKey, metaKey, shiftKey, ctrlKey, key, composed })
           }, {
             capture: true,
@@ -414,7 +420,7 @@ class ExternalAppOpener {
             chat: async (prompt) => {
               if (!this.aiClient) {
                 this.aiClient = true
-                const aiClient = await this.shell.createAIClient()
+                const aiClient = await this.shell.createAIClient(view.wid)
                 await aiClient.init?.()
                 this.aiClient = aiClient
               }
