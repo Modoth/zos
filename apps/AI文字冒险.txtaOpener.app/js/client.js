@@ -33,9 +33,7 @@ export class TextAdventureClient {
     this.minimapCanvas = document.getElementById('minimap-canvas')
     this.minimapCtx = this.minimapCanvas.getContext('2d')
     this.playerStatsOverlay = document.getElementById('player-stats-overlay')
-    this.sceneSubtitleContainer = document.getElementById(
-      'scene-subtitle-container',
-    )
+    this.subtitleDisplayEl = document.getElementById('subtitle-display')
 
     // Input Overlays
     this.textInputOverlay = document.getElementById('text-input-overlay')
@@ -68,14 +66,9 @@ export class TextAdventureClient {
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
     this.playerStats = []
     this.playerInventory = []
-    this.maxSubtitles = 4
-    this.subtitleQueue = []
-    this.subtitleTimer = null
-    this.subtitleInterval = 500 // Time in ms between new subtitles
-    this.subtitleHideTimer = null
-    this.subtitleHideDelay = 2500 // Time to wait before hiding container
     this.contextMenuEl = null
     this.hideDisplayTimeout = null
+    this.tooltipEl = null
 
     // Minimap State
     this.mapData = {
@@ -137,6 +130,14 @@ export class TextAdventureClient {
 
   addEventListeners() {
     this.actionsEl.addEventListener('click', this.handleActionClick.bind(this))
+    this.actionsEl.addEventListener(
+      'mouseover',
+      this.handleActionMouseOver.bind(this),
+    )
+    this.actionsEl.addEventListener(
+      'mouseout',
+      this.handleActionMouseOut.bind(this),
+    )
     window.addEventListener('resize', this.resizeMinimap.bind(this))
     this.minimapCanvas.addEventListener(
       'click',
@@ -431,7 +432,6 @@ export class TextAdventureClient {
         t('gameResponse', 'Game: {0}', responseData.game.scene),
         'game-response',
       )
-      this.showSceneSubtitle(responseData.game.scene)
       this.updateUI(responseData.game, responseData.actions)
     } catch (error) {
       console.error('Error during AI chat:', error)
@@ -476,6 +476,51 @@ export class TextAdventureClient {
 
   updateUI({ name, scene }, actions) {
     this.topHeaderTitle.innerText = this.fileName + ' - ' + name
+
+    if (this.subtitleDisplayEl) {
+      if (this.hideDisplayTimeout) {
+        clearTimeout(this.hideDisplayTimeout)
+      }
+
+      const oldWrapper = this.subtitleDisplayEl.querySelector('div')
+      if (oldWrapper) {
+        oldWrapper.classList.remove('scrolling')
+      }
+      this.subtitleDisplayEl.innerHTML = ''
+
+      if (scene && scene.trim() !== '') {
+        const textWrapper = document.createElement('div')
+        textWrapper.textContent = scene
+        this.subtitleDisplayEl.appendChild(textWrapper)
+
+        setTimeout(() => {
+          const containerHeight = this.subtitleDisplayEl.clientHeight
+          const textHeight = textWrapper.scrollHeight
+
+          if (textHeight > containerHeight) {
+            const startY = containerHeight
+            const endY = -textHeight
+            const scrollDistance = startY - endY
+            const animationDuration = (scrollDistance / 25) * 1000 // ~25px/s speed
+
+            let styleEl = document.getElementById('subtitle-animation-style')
+            if (!styleEl) {
+              styleEl = document.createElement('style')
+              styleEl.id = 'subtitle-animation-style'
+              document.head.appendChild(styleEl)
+            }
+            styleEl.innerHTML = `@keyframes scroll-subtitle { from { transform: translateY(${startY}px); } to { transform: translateY(${endY}px); } }`
+
+            textWrapper.style.animationDuration = `${animationDuration}ms`
+            textWrapper.classList.add('scrolling')
+          } else {
+            textWrapper.style.transform = `translateY(${
+              (containerHeight - textHeight) / 2
+            }px)`
+          }
+        }, 10) // Small delay to allow render for height calculation
+      }
+    }
 
     // Store the old path to try and restore it
     const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
@@ -590,131 +635,69 @@ export class TextAdventureClient {
     })
   }
 
-  showSceneSubtitle(text) {
-    if (!this.sceneSubtitleContainer) return
-
-    // Cancel any ongoing hide process
-    clearTimeout(this.subtitleTimer)
-    clearTimeout(this.subtitleHideTimer)
-    if (this.hideDisplayTimeout) {
-      clearTimeout(this.hideDisplayTimeout)
-      this.hideDisplayTimeout = null
-    }
-
-    // Make container visible before calculating line splits
-    this.sceneSubtitleContainer.style.display = 'flex'
-    this.sceneSubtitleContainer.classList.remove('hiding')
-    this.sceneSubtitleContainer.innerHTML = ''
-
-    const splitIntoLinesByWidth = (textToSplit) => {
-      const containerWidth = this.sceneSubtitleContainer.clientWidth
-      if (containerWidth === 0 || !textToSplit || !textToSplit.trim()) {
-        return []
+  // --- Tooltip Methods ---
+  handleActionMouseOver(event) {
+    const button = event.target.closest('.action-button[data-tooltip]')
+    if (button) {
+      const tooltipText = button.dataset.tooltip
+      if (tooltipText && tooltipText.trim() !== '') {
+        this.showTooltip(button, tooltipText)
       }
-
-      // Create a temporary element to measure text width
-      const tempEl = document.createElement('p')
-      tempEl.className = 'scene-subtitle-line'
-      // Apply styles that affect width calculation
-      tempEl.style.position = 'absolute'
-      tempEl.style.visibility = 'hidden'
-      tempEl.style.height = 'auto'
-      tempEl.style.width = 'auto'
-      tempEl.style.whiteSpace = 'nowrap'
-      this.sceneSubtitleContainer.appendChild(tempEl)
-
-      const hasChinese = /[\u4e00-\u9fa5]/.test(textToSplit)
-      const words = hasChinese
-        ? textToSplit.trim().split('')
-        : textToSplit.trim().split(/\s+/)
-      const separator = hasChinese ? '' : ' '
-
-      const lines = []
-      let currentLine = ''
-
-      for (const word of words) {
-        const testLine = currentLine
-          ? `${currentLine}${separator}${word}`
-          : word
-        tempEl.textContent = testLine
-
-        if (tempEl.clientWidth > containerWidth && currentLine) {
-          lines.push(currentLine)
-          currentLine = word
-        } else {
-          currentLine = testLine
-        }
-      }
-
-      if (currentLine) {
-        lines.push(currentLine)
-      }
-
-      this.sceneSubtitleContainer.removeChild(tempEl)
-      return lines
     }
-
-    const lines = splitIntoLinesByWidth(text)
-    if (lines.length === 0) {
-      // If no lines, just hide container immediately
-      this.sceneSubtitleContainer.style.display = 'none'
-      return
-    }
-
-    this.subtitleQueue = lines
-    this._showNextSubtitle()
   }
 
-  _showNextSubtitle() {
-    // The hide sequence logic, to be called when the queue is empty.
-    const scheduleHide = () => {
-      this.subtitleTimer = null
-      this.subtitleHideTimer = setTimeout(() => {
-        this.sceneSubtitleContainer.classList.add('hiding')
-        // After transition, set display to none to ensure it's truly gone
-        this.hideDisplayTimeout = setTimeout(() => {
-          if (this.sceneSubtitleContainer.classList.contains('hiding')) {
-            this.sceneSubtitleContainer.style.display = 'none'
-          }
-        }, 1000) // Match CSS transition duration
-      }, this.subtitleHideDelay)
+  handleActionMouseOut(event) {
+    const button = event.target.closest('.action-button[data-tooltip]')
+    if (button) {
+      this.hideTooltip()
+    }
+  }
+
+  showTooltip(targetEl, text) {
+    this.hideTooltip() // Hide any existing tooltip
+
+    const tooltip = document.createElement('div')
+    tooltip.className = 'tooltip-popup'
+    tooltip.textContent = text
+    this.root.appendChild(tooltip)
+    this.tooltipEl = tooltip
+
+    const targetRect = targetEl.getBoundingClientRect()
+    const tooltipRect = tooltip.getBoundingClientRect()
+    const viewportWidth = window.innerWidth
+    const margin = 8
+
+    // Position above the button by default
+    let top = targetRect.top - tooltipRect.height - margin
+    let left = targetRect.left + targetRect.width / 2 - tooltipRect.width / 2
+
+    // Adjust horizontal position
+    if (left < margin) {
+      left = margin
+    } else if (left + tooltipRect.width > viewportWidth - margin) {
+      left = viewportWidth - tooltipRect.width - margin
     }
 
-    if (this.subtitleQueue.length === 0) {
-      scheduleHide()
-      return
+    // Adjust vertical position (if it overflows top, show below)
+    if (top < margin) {
+      top = targetRect.bottom + margin
     }
 
-    const lineText = this.subtitleQueue.shift()
+    tooltip.style.left = `${left}px`
+    tooltip.style.top = `${top}px`
 
-    // Only add element if there's text
-    if (lineText && lineText.trim()) {
-      const lineEl = document.createElement('p')
-      lineEl.className = 'scene-subtitle-line'
-      lineEl.textContent = lineText
-      this.sceneSubtitleContainer.appendChild(lineEl)
-
-      // Manage max lines
-      const children = Array.from(this.sceneSubtitleContainer.children)
-      const numToRemove = children.length - this.maxSubtitles
-
-      if (numToRemove > 0) {
-        for (let i = 0; i < numToRemove; i++) {
-          const oldLine = children[i]
-          oldLine.style.animation = 'subtitle-fade-out 0.5s ease-out forwards'
-          setTimeout(() => oldLine.remove(), 500) // Remove after animation
-        }
+    // Use a timeout to allow the transition to work
+    setTimeout(() => {
+      if (this.tooltipEl) {
+        this.tooltipEl.classList.add('visible')
       }
-    }
+    }, 10)
+  }
 
-    // Decide what to do next: show another line or start the hide timer
-    if (this.subtitleQueue.length > 0) {
-      this.subtitleTimer = setTimeout(
-        () => this._showNextSubtitle(),
-        this.subtitleInterval,
-      )
-    } else {
-      scheduleHide()
+  hideTooltip() {
+    if (this.tooltipEl) {
+      this.tooltipEl.remove()
+      this.tooltipEl = null
     }
   }
 
