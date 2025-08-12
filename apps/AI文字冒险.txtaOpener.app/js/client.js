@@ -4,6 +4,25 @@ import { libraries } from './libraries/index.js'
 const DEFAULT_GAME_DESCRIPTION_KEY = 'defaultGameDescription'
 const SYSTEM_PROMPT_KEY = 'systemPrompt'
 
+function stringToSeed(str) {
+  let hash = 0
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i)
+    hash = (hash << 5) - hash + char
+    hash |= 0 // Convert to 32bit integer
+  }
+  return hash
+}
+
+function seededRandom(seed) {
+  return function () {
+    let t = (seed += 0x6d2b79f5)
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 export class TextAdventureClient {
   constructor(root) {
     this.root = root
@@ -13,6 +32,8 @@ export class TextAdventureClient {
     this.logEl = document.getElementById('game-log')
     this.topHeaderTitle = document.getElementById('topHeaderTitle')
     this.themeStyleLink = document.getElementById('theme-style')
+    this.minimapCanvas = document.getElementById('minimap-canvas')
+    this.minimapCtx = this.minimapCanvas.getContext('2d')
 
     // Templates
     this.buttonTemplate = document.getElementById('action-button-template')
@@ -22,6 +43,15 @@ export class TextAdventureClient {
     this.isLoading = false
     this.actionTree = []
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
+
+    // Minimap State
+    this.mapData = {
+      nodes: new Map(), // Map<string, {id, name}>
+      links: new Set(), // Set<string> 'id1--id2'
+    }
+    this.locationPositions = new Map() // Map<string, {x, y}>
+    this.currentLocationId = null
+    this.layoutSeed = 0
 
     this.init()
   }
@@ -54,6 +84,7 @@ export class TextAdventureClient {
     }
 
     this.actionsEl.addEventListener('click', this.handleActionClick.bind(this))
+    window.addEventListener('resize', this.resizeMinimap.bind(this))
 
     await this.startGame()
   }
@@ -77,6 +108,7 @@ export class TextAdventureClient {
         console.warn('Could not read game file.', e)
       }
     }
+    this.layoutSeed = stringToSeed(fileName || 'default-adventure')
 
     // Use default if file is empty
     if (!gameDescription.trim()) {
@@ -105,6 +137,7 @@ export class TextAdventureClient {
       t('gameResponse', 'Game: {0}', gameDescription),
       'game-response',
     )
+    this.resizeMinimap()
     await this.getNextStep()
   }
 
@@ -196,7 +229,7 @@ export class TextAdventureClient {
                 },
               },
             },
-            required: ['gameText', 'actionMenus'],
+            required: ['gameText', 'actionMenus', 'currentLocation'],
           },
         },
       }
@@ -221,6 +254,10 @@ export class TextAdventureClient {
       }
 
       this.conversationHistory.push({ role: 'assistant', content: response })
+
+      if (responseData.currentLocation) {
+        this.updateMapState(responseData.currentLocation)
+      }
 
       this.updateUI(responseData.gameText, responseData.actionMenus)
       this.logEntry(
@@ -346,5 +383,214 @@ export class TextAdventureClient {
     this.actionsEl.querySelectorAll('.action-button').forEach((button) => {
       button.disabled = isLoading
     })
+  }
+
+  // --- Minimap Methods ---
+  updateMapState(newLocationName) {
+    const previousLocationId = this.currentLocationId
+    let needsLayoutUpdate = false
+
+    if (newLocationName && !this.mapData.nodes.has(newLocationName)) {
+      this.mapData.nodes.set(newLocationName, {
+        id: newLocationName,
+        name: newLocationName,
+      })
+      needsLayoutUpdate = true
+    }
+    this.currentLocationId = newLocationName
+
+    if (previousLocationId && previousLocationId !== this.currentLocationId) {
+      const linkIds = [previousLocationId, this.currentLocationId].sort()
+      const linkKey = linkIds.join('--')
+      if (!this.mapData.links.has(linkKey)) {
+        this.mapData.links.add(linkKey)
+        needsLayoutUpdate = true
+      }
+    }
+
+    if (needsLayoutUpdate) {
+      this.locationPositions.clear() // Force recalculation
+    }
+
+    this.drawMinimap()
+  }
+
+  resizeMinimap() {
+    const canvas = this.minimapCanvas
+    const dpr = window.devicePixelRatio || 1
+    const parent = canvas.parentElement
+
+    const cssWidth = parent.clientWidth
+    const cssHeight = parent.clientHeight
+
+    canvas.style.width = `${cssWidth}px`
+    canvas.style.height = `${cssHeight}px`
+
+    const newWidth = Math.round(cssWidth * dpr)
+    const newHeight = Math.round(cssHeight * dpr)
+
+    if (canvas.width !== newWidth || canvas.height !== newHeight) {
+      canvas.width = newWidth
+      canvas.height = newHeight
+      this.locationPositions.clear() // Force recalculation on resize
+    }
+    this.drawMinimap()
+  }
+
+  calculateMinimapLayout() {
+    if (this.mapData.nodes.size === 0) return
+
+    this.locationPositions.clear()
+    const random = seededRandom(this.layoutSeed)
+
+    const nodeMap = new Map()
+    const simNodes = []
+    for (const node of this.mapData.nodes.values()) {
+      const simNode = {
+        ...node,
+        neighbors: [],
+        x: random() * 1000 - 500,
+        y: random() * 1000 - 500,
+        vx: 0,
+        vy: 0,
+      }
+      nodeMap.set(node.id, simNode)
+      simNodes.push(simNode)
+    }
+
+    for (const link of this.mapData.links) {
+      const [id1, id2] = link.split('--')
+      const node1 = nodeMap.get(id1)
+      const node2 = nodeMap.get(id2)
+      if (node1 && node2) {
+        node1.neighbors.push(node2)
+        node2.neighbors.push(node1) // For attraction force calculation
+      }
+    }
+
+    const iterations = 300, kRepel = 250000, kAttract = 0.05, idealDist = 250, damping = 0.85;
+
+    for (let i = 0; i < iterations; i++) {
+      simNodes.forEach(n => { n.fx = 0; n.fy = 0; });
+
+      for (let j = 0; j < simNodes.length; j++) {
+        for (let k = j + 1; k < simNodes.length; k++) {
+          const nA = simNodes[j], nB = simNodes[k];
+          const dx = nA.x - nB.x, dy = nA.y - nB.y;
+          let distSq = dx * dx + dy * dy;
+          if (distSq < 1) distSq = 1;
+          const dist = Math.sqrt(distSq);
+          const force = kRepel / distSq, fx = (dx / dist) * force, fy = (dy / dist) * force;
+          nA.fx += fx; nA.fy += fy; nB.fx -= fx; nB.fy -= fy;
+        }
+      }
+
+      for (const nA of simNodes) {
+        for (const nB of nA.neighbors) {
+          const dx = nB.x - nA.x, dy = nB.y - nA.y;
+          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+          const force = kAttract * (dist - idealDist), fx = (dx / dist) * force, fy = (dy / dist) * force;
+          nA.fx += fx; nA.fy += fy;
+        }
+      }
+
+      for (const node of simNodes) {
+        node.vx = (node.vx + node.fx) * damping;
+        node.vy = (node.vy + node.fy) * damping;
+        node.x += node.vx;
+        node.y += node.vy;
+      }
+    }
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    simNodes.forEach(node => {
+      minX = Math.min(minX, node.x); maxX = Math.max(maxX, node.x);
+      minY = Math.min(minY, node.y); maxY = Math.max(maxY, node.y);
+    });
+    const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+
+    simNodes.forEach(node => {
+      this.locationPositions.set(node.id, { x: node.x - centerX, y: node.y - centerY });
+    });
+  }
+
+  drawMinimap() {
+    const canvas = this.minimapCanvas
+    const ctx = this.minimapCtx
+    if (!canvas || !ctx || this.mapData.nodes.size === 0) {
+        if(ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return
+    }
+
+    if (this.locationPositions.size === 0) {
+      this.calculateMinimapLayout()
+    }
+
+    const dpr = window.devicePixelRatio || 1
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+
+    const computedStyle = getComputedStyle(this.root)
+    const goldColor = computedStyle.getPropertyValue('--tft-gold').trim() || '#ffd700'
+    const textLightColor = computedStyle.getPropertyValue('--tft-text-light').trim() || '#f0e8d0'
+    const connectionColor = computedStyle.getPropertyValue('--tft-minimap-connection-color').trim() || 'rgba(112, 160, 255, 0.3)'
+    const shadowColor = computedStyle.getPropertyValue('--tft-minimap-shadow-color').trim() || 'rgba(0, 0, 0, 0.9)'
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for(const pos of this.locationPositions.values()) {
+        minX = Math.min(minX, pos.x); maxX = Math.max(maxX, pos.x);
+        minY = Math.min(minY, pos.y); maxY = Math.max(maxY, pos.y);
+    }
+
+    const layoutWidth = (maxX - minX) || 1, layoutHeight = (maxY - minY) || 1;
+    const PADDING = 40;
+    const scale = Math.min((width - PADDING*2) / layoutWidth, (height - PADDING*2) / layoutHeight);
+    const translateX = width/2 - ((minX + maxX)/2) * scale;
+    const translateY = height/2 - ((minY + maxY)/2) * scale;
+    
+    ctx.translate(translateX, translateY)
+    ctx.scale(scale, scale)
+
+    // Draw connections
+    ctx.strokeStyle = connectionColor;
+    ctx.lineWidth = 2 / scale;
+    ctx.beginPath();
+    for (const link of this.mapData.links) {
+      const [id1, id2] = link.split('--');
+      const pos1 = this.locationPositions.get(id1);
+      const pos2 = this.locationPositions.get(id2);
+      if (pos1 && pos2) {
+        ctx.moveTo(pos1.x, pos1.y);
+        ctx.lineTo(pos2.x, pos2.y);
+      }
+    }
+    ctx.stroke();
+
+    // Draw nodes
+    const fontSize = 14 / scale
+    ctx.font = `bold ${fontSize}px sans-serif`
+    ctx.textAlign = 'center'
+
+    for (const node of this.mapData.nodes.values()) {
+      const pos = this.locationPositions.get(node.id)
+      if (!pos) continue
+
+      const isCurrent = node.id === this.currentLocationId;
+      const nodeRadius = 8 / scale
+
+      ctx.beginPath()
+      ctx.arc(pos.x, pos.y, nodeRadius, 0, Math.PI * 2)
+      ctx.fillStyle = isCurrent ? goldColor : textLightColor;
+      ctx.fill()
+
+      ctx.shadowColor = shadowColor
+      ctx.shadowBlur = 6 / scale
+      ctx.fillStyle = isCurrent ? goldColor : textLightColor;
+      ctx.fillText(node.name, pos.x, pos.y - (nodeRadius + 12 / scale))
+      ctx.shadowColor = 'transparent'
+      ctx.shadowBlur = 0
+    }
   }
 }
