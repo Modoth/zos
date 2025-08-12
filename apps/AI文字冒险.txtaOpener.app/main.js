@@ -1,3 +1,3 @@
-import { App } from './js/app.js';
+import { TextAdventureClient } from './js/client.js';
 
-new App(document.querySelector('body'));
+new TextAdventureClient(document.querySelector('body'));

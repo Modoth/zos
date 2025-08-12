@@ -129,10 +129,10 @@ function _() {
   async function runAiStudioPrompt(prompt, schema) {
     try {
       const structuredOutputToggle = await waitForElement(
-        '#mat-mdc-slide-toggle-2',
+        '[data-test-id="structuredOutputTooltip"] mat-slide-toggle',
       )
       const structuredOutputToggleBtn = await waitForElement(
-        '#mat-mdc-slide-toggle-2-button',
+        '[data-test-id="structuredOutputTooltip"] mat-slide-toggle button',
       )
       const isStructuredOutputEnabled =
         structuredOutputToggle.classList.contains(
@@ -146,7 +146,7 @@ function _() {
         if (!isStructuredOutputEnabled) {
           structuredOutputToggleBtn.click()
         }
-        ;(await waitForElement('#mat-mdc-slide-toggle-2 ~ button')).click()
+        ;(await waitForElement('[data-test-id="structuredOutputTooltip"] mat-slide-toggle ~ button')).click()
         ;(
           await waitForElement(
             '.edit-schema-dialog .mat-mdc-tab-labels > div:first-child',

@@ -4,3 +4,31 @@ at the start, the client read game description from $file.read, if failed or emp
 then it send the description and data schema to the $ai.chat, it shall get a gameText and a collection of actionMenus
 then it display the gameText on the minimap, and render actionMenus
 when player select a action to run, it send the action back to $ai.chat, and get a response again, and loop this process
+
+
+set a schema of required data format to $ai.chat like this
+```json
+{
+    "type": "json_schema",
+    "json_schema": {
+        "name": "response_format",
+        "strict": "true",
+        "schema": {
+            "type": "object",
+            "properties": {
+                
+            },
+            "propertyOrdering": [
+               
+            ],
+            "required": [
+               
+            ]
+        }
+    }
+}
+```
+
+modify the actionMenus can be nested
+
+update the action render logic to fit the actionMenus format in the responseFormat.
