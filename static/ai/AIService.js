@@ -6,16 +6,7 @@ import { RemoteServiceBase } from '../utils/RemoteServiceBase.js'
 export default class AIService extends RemoteServiceBase {
   constructor(args) {
     super(args, AICommands)
-    const { config, utils, shell, openAIClient } = args
-    if (this.config.domain) {
-      this.client = new FriendAIClient(this.config.domain, {
-        utils,
-        shell,
-        config,
-      })
-    } else {
-      this.client = new OpenAIClient(openAIClient, { config })
-    }
+    this.client = this.shell.createAIClient()
   }
 
   async postBuildPrompt(params, { agent }) {
@@ -78,6 +69,7 @@ export default class AIService extends RemoteServiceBase {
         format,
       }
     } else {
+      this.client = await this.client
       await this.client.init?.()
       const res = await this.client.chat({
         messages: [{ role: 'user', content: p.prompt }],

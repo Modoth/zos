@@ -80,6 +80,23 @@ const main = async () => {
       client: aiClient,
       config: config.ai,
     }
+    shell.createAIClient = async () => {
+      const config = shell.ai.config
+      if (config.domain) {
+        const { default: FriendAIClient } = await import(
+          './ai/FriendAIClient.js'
+        )
+        return new FriendAIClient(config.domain, {
+          utils: shell.utils,
+          shell,
+          config,
+        })
+      } else {
+        const openAIClient = shell.ai.client
+        const { default: OpenAIClient } = await import('./ai/OpenAIClient.js')
+        return new OpenAIClient(openAIClient, { config })
+      }
+    }
     shell.palette = new CommandPalette({
       config: config.palette,
       ai: shell.ai,

@@ -410,6 +410,28 @@ class ExternalAppOpener {
       let closeWatch
       const [context, jsContent] = generateContext(
         {
+          $ai: {
+            chat: async (prompt) => {
+              if (!this.aiClient) {
+                this.aiClient = true
+                const aiClient = await this.shell.createAIClient()
+                await aiClient.init?.()
+                this.aiClient = aiClient
+              }
+              const res = await this.aiClient.chat(prompt)
+              let dataSb = []
+              for await (let delta of res.data) {
+                if (delta === undefined || delta === null) {
+                  continue
+                }
+                if (delta.cdata) {
+                  return delta.cdata.data ?? delta.cdata
+                }
+                dataSb.push(delta.data ?? delta)
+              }
+              return dataSb.join('')
+            },
+          },
           $app: {
             args: () => args ?? {},
           },
