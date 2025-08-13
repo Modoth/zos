@@ -392,7 +392,7 @@ export class TextAdventureClient {
       let response, responseData
       const tryChat = async () => {
         response = await $ai.chat({
-          messages: this.conversationHistory.slice(-1),
+          messages: this.conversationHistory,
           response_format: responseFormat,
         })
 

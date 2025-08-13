@@ -124,6 +124,7 @@ export default class FriendAIClient {
   }
 
   async chat(args) {
+    args.messages = args.messages.slice(-1)
     const data = await this.executeRemote(`this.chat(${JSON.stringify(args)})`)
     return {
       data,
