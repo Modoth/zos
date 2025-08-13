@@ -33,9 +33,7 @@ export class TextAdventureClient {
     this.minimapCanvas = document.getElementById('minimap-canvas')
     this.minimapCtx = this.minimapCanvas.getContext('2d')
     this.playerStatsOverlay = document.getElementById('player-stats-overlay')
-    this.sceneSubtitleContainer = document.getElementById(
-      'scene-subtitle-container',
-    )
+    this.subtitleDisplayEl = document.getElementById('subtitle-display')
 
     // Input Overlays
     this.textInputOverlay = document.getElementById('text-input-overlay')
@@ -67,7 +65,10 @@ export class TextAdventureClient {
     this.actionTree = []
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
     this.playerStats = []
-    this.maxSubtitles = 3
+    this.playerInventory = []
+    this.contextMenuEl = null
+    this.hideDisplayTimeout = null
+    this.tooltipEl = null
 
     // Minimap State
     this.mapData = {
@@ -129,6 +130,14 @@ export class TextAdventureClient {
 
   addEventListeners() {
     this.actionsEl.addEventListener('click', this.handleActionClick.bind(this))
+    this.actionsEl.addEventListener(
+      'mouseover',
+      this.handleActionMouseOver.bind(this),
+    )
+    this.actionsEl.addEventListener(
+      'mouseout',
+      this.handleActionMouseOut.bind(this),
+    )
     window.addEventListener('resize', this.resizeMinimap.bind(this))
     this.minimapCanvas.addEventListener(
       'click',
@@ -138,6 +147,7 @@ export class TextAdventureClient {
       'click',
       this.showDescriptionEditor.bind(this),
     )
+    document.addEventListener('click', this.handleDocumentClick.bind(this))
   }
 
   async startGame() {
@@ -290,13 +300,13 @@ export class TextAdventureClient {
                   name: {
                     type: 'string',
                   },
-                  scene: {
+                  sceneInMarkdown: {
                     type: 'string',
                     description:
-                      'The descriptive text of the current game scene, telling the player what is happening.',
+                      'The descriptive markdown text of the current game scene, telling the player what is happening.',
                   },
                 },
-                required: ['name', 'scene'],
+                required: ['name', 'sceneInMarkdown'],
               },
 
               player: {
@@ -320,6 +330,24 @@ export class TextAdventureClient {
                       required: ['name', 'value'],
                     },
                   },
+                  inventory: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        name: {
+                          type: 'string',
+                        },
+                        description: {
+                          type: 'string',
+                        },
+                        count: {
+                          type: 'string',
+                        },
+                      },
+                      required: ['name', 'count', 'description'],
+                    },
+                  },
                   location: {
                     type: 'object',
                     properties: {
@@ -335,7 +363,7 @@ export class TextAdventureClient {
                     required: ['id', 'name'],
                   },
                 },
-                required: ['role', 'location', 'stats'],
+                required: ['role', 'location', 'stats', 'inventory'],
               },
               actions: {
                 type: 'array',
@@ -395,11 +423,15 @@ export class TextAdventureClient {
       } else {
         this.playerStats = []
       }
+      if (responseData.player.inventory) {
+        this.playerInventory = responseData.player.inventory
+      } else {
+        this.playerInventory = []
+      }
       this.logEntry(
         t('gameResponse', 'Game: {0}', responseData.game.scene),
         'game-response',
       )
-      this.showSceneSubtitle(responseData.game.scene)
       this.updateUI(responseData.game, responseData.actions)
     } catch (error) {
       console.error('Error during AI chat:', error)
@@ -444,6 +476,51 @@ export class TextAdventureClient {
 
   updateUI({ name, scene }, actions) {
     this.topHeaderTitle.innerText = this.fileName + ' - ' + name
+
+    if (this.subtitleDisplayEl) {
+      if (this.hideDisplayTimeout) {
+        clearTimeout(this.hideDisplayTimeout)
+      }
+
+      const oldWrapper = this.subtitleDisplayEl.querySelector('div')
+      if (oldWrapper) {
+        oldWrapper.classList.remove('scrolling')
+      }
+      this.subtitleDisplayEl.innerHTML = ''
+
+      if (scene && scene.trim() !== '') {
+        const textWrapper = document.createElement('div')
+        textWrapper.textContent = scene
+        this.subtitleDisplayEl.appendChild(textWrapper)
+
+        setTimeout(() => {
+          const containerHeight = this.subtitleDisplayEl.clientHeight
+          const textHeight = textWrapper.scrollHeight
+
+          if (textHeight > containerHeight) {
+            const startY = containerHeight
+            const endY = -textHeight
+            const scrollDistance = startY - endY
+            const animationDuration = (scrollDistance / 25) * 1000 // ~25px/s speed
+
+            let styleEl = document.getElementById('subtitle-animation-style')
+            if (!styleEl) {
+              styleEl = document.createElement('style')
+              styleEl.id = 'subtitle-animation-style'
+              document.head.appendChild(styleEl)
+            }
+            styleEl.innerHTML = `@keyframes scroll-subtitle { from { transform: translateY(${startY}px); } to { transform: translateY(${endY}px); } }`
+
+            textWrapper.style.animationDuration = `${animationDuration}ms`
+            textWrapper.classList.add('scrolling')
+          } else {
+            textWrapper.style.transform = `translateY(${
+              (containerHeight - textHeight) / 2
+            }px)`
+          }
+        }, 10) // Small delay to allow render for height calculation
+      }
+    }
 
     // Store the old path to try and restore it
     const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
@@ -558,18 +635,69 @@ export class TextAdventureClient {
     })
   }
 
-  showSceneSubtitle(text) {
-    if (!this.sceneSubtitleContainer) return
+  // --- Tooltip Methods ---
+  handleActionMouseOver(event) {
+    const button = event.target.closest('.action-button[data-tooltip]')
+    if (button) {
+      const tooltipText = button.dataset.tooltip
+      if (tooltipText && tooltipText.trim() !== '') {
+        this.showTooltip(button, tooltipText)
+      }
+    }
+  }
 
-    const lineEl = document.createElement('p')
-    lineEl.className = 'scene-subtitle-line'
-    lineEl.textContent = text
+  handleActionMouseOut(event) {
+    const button = event.target.closest('.action-button[data-tooltip]')
+    if (button) {
+      this.hideTooltip()
+    }
+  }
 
-    this.sceneSubtitleContainer.appendChild(lineEl)
+  showTooltip(targetEl, text) {
+    this.hideTooltip() // Hide any existing tooltip
 
-    // Remove the oldest line if we exceed the max
-    if (this.sceneSubtitleContainer.children.length > this.maxSubtitles) {
-      this.sceneSubtitleContainer.firstElementChild.remove()
+    const tooltip = document.createElement('div')
+    tooltip.className = 'tooltip-popup'
+    tooltip.textContent = text
+    this.root.appendChild(tooltip)
+    this.tooltipEl = tooltip
+
+    const targetRect = targetEl.getBoundingClientRect()
+    const tooltipRect = tooltip.getBoundingClientRect()
+    const viewportWidth = window.innerWidth
+    const margin = 8
+
+    // Position above the button by default
+    let top = targetRect.top - tooltipRect.height - margin
+    let left = targetRect.left + targetRect.width / 2 - tooltipRect.width / 2
+
+    // Adjust horizontal position
+    if (left < margin) {
+      left = margin
+    } else if (left + tooltipRect.width > viewportWidth - margin) {
+      left = viewportWidth - tooltipRect.width - margin
+    }
+
+    // Adjust vertical position (if it overflows top, show below)
+    if (top < margin) {
+      top = targetRect.bottom + margin
+    }
+
+    tooltip.style.left = `${left}px`
+    tooltip.style.top = `${top}px`
+
+    // Use a timeout to allow the transition to work
+    setTimeout(() => {
+      if (this.tooltipEl) {
+        this.tooltipEl.classList.add('visible')
+      }
+    }, 10)
+  }
+
+  hideTooltip() {
+    if (this.tooltipEl) {
+      this.tooltipEl.remove()
+      this.tooltipEl = null
     }
   }
 
@@ -668,20 +796,114 @@ export class TextAdventureClient {
 
     statsList.innerHTML = ''
 
-    if (!this.playerStats || this.playerStats.length === 0) {
+    const stats = this.playerStats || []
+    const inventory = this.playerInventory || []
+
+    if (stats.length === 0 && inventory.length === 0) {
       this.playerStatsOverlay.classList.add('hidden')
       return
     }
 
     this.playerStatsOverlay.classList.remove('hidden')
 
-    this.playerStats.forEach((stat) => {
+    stats.forEach((stat) => {
       const statItemClone = this.statItemTemplate.content.cloneNode(true)
       const statItem = statItemClone.querySelector('.player-stat-item')
       statItem.querySelector('.stat-name').textContent = stat.name
       statItem.querySelector('.stat-value').textContent = stat.value
       statsList.appendChild(statItemClone)
     })
+
+    inventory.forEach((item) => {
+      const statItemClone = this.statItemTemplate.content.cloneNode(true)
+      const statItem = statItemClone.querySelector('.player-stat-item')
+      statItem.classList.add('inventory-item')
+      statItem.dataset.tooltip =
+        item.description || t('noDescription', 'No description available.')
+
+      statItem.querySelector('.stat-name').textContent = item.name
+      statItem.querySelector('.stat-value').textContent = item.count
+
+      statItem.addEventListener('click', (event) => {
+        this.showContextMenu(event, item)
+      })
+
+      statsList.appendChild(statItemClone)
+    })
+  }
+
+  // --- Context Menu Methods ---
+  handleDocumentClick(event) {
+    // If a context menu exists and the click is outside of it, close it.
+    if (this.contextMenuEl && !this.contextMenuEl.contains(event.target)) {
+      this.closeContextMenu()
+    }
+  }
+
+  closeContextMenu() {
+    if (this.contextMenuEl) {
+      this.contextMenuEl.remove()
+      this.contextMenuEl = null
+    }
+  }
+
+  showContextMenu(event, item) {
+    event.preventDefault()
+    event.stopPropagation()
+
+    this.closeContextMenu() // Close any existing menu
+
+    const menu = document.createElement('div')
+    menu.className = 'context-menu'
+
+    const actions = [
+      { key: 'useItemAction', command: 'useItemAction' },
+      { key: 'dropItemAction', command: 'dropItemAction' },
+    ]
+
+    actions.forEach((action) => {
+      const menuItem = document.createElement('div')
+      menuItem.className = 'context-menu-item'
+      menuItem.textContent = t(action.key)
+      menuItem.addEventListener('click', (e) => {
+        e.stopPropagation()
+        this.closeContextMenu()
+        this.performItemAction(action.command, item.name)
+      })
+      menu.appendChild(menuItem)
+    })
+
+    this.root.appendChild(menu)
+    this.contextMenuEl = menu
+
+    // Position the menu
+    const menuWidth = menu.offsetWidth
+    const menuHeight = menu.offsetHeight
+    const rootWidth = this.root.clientWidth
+    const rootHeight = this.root.clientHeight
+
+    let x = event.clientX
+    let y = event.clientY
+
+    if (x + menuWidth > rootWidth) {
+      x = rootWidth - menuWidth - 5
+    }
+    if (y + menuHeight > rootHeight) {
+      y = rootHeight - menuHeight - 5
+    }
+
+    menu.style.left = `${x}px`
+    menu.style.top = `${y}px`
+  }
+
+  async performItemAction(action, itemName) {
+    if (this.isLoading) return
+
+    const text = `${t(action)} ${itemName}`
+    this.setLoading(true)
+    this.conversationHistory.push({ role: 'user', content: text })
+    this.logEntry(t('playerAction', 'Player: {0}', text), 'player-action')
+    await this.getNextStep()
   }
 
   // --- Minimap Methods ---

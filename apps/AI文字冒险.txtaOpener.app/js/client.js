@@ -1,4 +1,5 @@
 import { t, setLocale } from './i18n/i18n.js'
+import { marked } from '/static/thirds/marked.js'
 
 const DEFAULT_GAME_DESCRIPTION_KEY = 'defaultGameDescription'
 const SYSTEM_PROMPT_KEY = 'systemPrompt'
@@ -201,10 +202,7 @@ export class TextAdventureClient {
       },
     ]
 
-    this.logEntry(
-      t('gameResponse', 'Game: {0}', gameDescription),
-      'game-response',
-    )
+    this.logEntry(gameDescription, 'game-response')
     this.resizeMinimap()
     this.renderPlayerStats()
     await this.getNextStep()
@@ -218,7 +216,7 @@ export class TextAdventureClient {
     if (text && text.trim()) {
       this.setLoading(true)
       this.conversationHistory.push({ role: 'user', content: text })
-      this.logEntry(t('playerAction', 'Player: {0}', text), 'player-action')
+      this.logEntry(text, 'player-action')
       await this.getNextStep()
     }
   }
@@ -271,10 +269,7 @@ export class TextAdventureClient {
         // Otherwise, execute the action by sending to AI
         this.setLoading(true)
         this.conversationHistory.push({ role: 'user', content: action.id })
-        this.logEntry(
-          t('playerAction', 'Player: {0}', action.text),
-          'player-action',
-        )
+        this.logEntry(action.text, 'player-action')
         await this.getNextStep()
       }
     }
@@ -300,13 +295,13 @@ export class TextAdventureClient {
                   name: {
                     type: 'string',
                   },
-                  scene: {
+                  sceneInMarkdown: {
                     type: 'string',
                     description:
-                      'The descriptive text of the current game scene, telling the player what is happening.',
+                      'The descriptive markdown text of the current game scene, telling the player what is happening.',
                   },
                 },
-                required: ['name', 'scene'],
+                required: ['name', 'sceneInMarkdown'],
               },
 
               player: {
@@ -351,16 +346,14 @@ export class TextAdventureClient {
                   location: {
                     type: 'object',
                     properties: {
-                      id: {
+                      coordinateId: {
                         type: 'string',
                       },
                       name: {
                         type: 'string',
                       },
                     },
-                    description:
-                      'The game location where the player is current in.',
-                    required: ['id', 'name'],
+                    required: ['coordinateId', 'name'],
                   },
                 },
                 required: ['role', 'location', 'stats', 'inventory'],
@@ -428,10 +421,7 @@ export class TextAdventureClient {
       } else {
         this.playerInventory = []
       }
-      this.logEntry(
-        t('gameResponse', 'Game: {0}', responseData.game.scene),
-        'game-response',
-      )
+      this.logEntry(responseData.game.sceneInMarkdown, 'game-response')
       this.updateUI(responseData.game, responseData.actions)
     } catch (error) {
       console.error('Error during AI chat:', error)
@@ -474,7 +464,7 @@ export class TextAdventureClient {
     return root
   }
 
-  updateUI({ name, scene }, actions) {
+  updateUI({ name, sceneInMarkdown }, actions) {
     this.topHeaderTitle.innerText = this.fileName + ' - ' + name
 
     if (this.subtitleDisplayEl) {
@@ -488,9 +478,13 @@ export class TextAdventureClient {
       }
       this.subtitleDisplayEl.innerHTML = ''
 
-      if (scene && scene.trim() !== '') {
+      if (sceneInMarkdown && sceneInMarkdown.trim() !== '') {
         const textWrapper = document.createElement('div')
-        textWrapper.textContent = scene
+        if (typeof marked !== 'undefined') {
+          textWrapper.innerHTML = marked.parse(sceneInMarkdown)
+        } else {
+          textWrapper.textContent = sceneInMarkdown
+        }
         this.subtitleDisplayEl.appendChild(textWrapper)
 
         setTimeout(() => {
@@ -623,8 +617,19 @@ export class TextAdventureClient {
   logEntry(text, className) {
     const entry = document.createElement('div')
     entry.className = `timeline-entry ${className || ''}`
-    entry.innerHTML = text.replace(/\n/g, '<br>')
+    if (className === 'game-response') {
+      const content =
+        typeof marked !== 'undefined'
+          ? marked.parse(text)
+          : text.replace(/\n/g, '<br>')
+      entry.innerHTML = content
+    } else {
+      entry.innerHTML = text.replace(/\n/g, '<br>')
+    }
     this.logEl.prepend(entry)
+    if ('player-action' === className) {
+      this.logEl.scrollTop = 0
+    }
   }
 
   setLoading(isLoading) {
@@ -902,27 +907,29 @@ export class TextAdventureClient {
     const text = `${t(action)} ${itemName}`
     this.setLoading(true)
     this.conversationHistory.push({ role: 'user', content: text })
-    this.logEntry(t('playerAction', 'Player: {0}', text), 'player-action')
+    this.logEntry(text, 'player-action')
     await this.getNextStep()
   }
 
   // --- Minimap Methods ---
   updateMapState(location) {
-    if (!location) {
+    if (!location?.coordinateId) {
       return
     }
-    const newLocationId = location.id
+    const newLocationId = location.coordinateId
     const newLocationName = location.name
     let needsLayoutUpdate = false
 
     // Add new node if it doesn't exist
-    if (newLocationName && !this.mapData.nodes.has(newLocationId)) {
+    if (newLocationId && !this.mapData.nodes.has(newLocationId)) {
       this.mapData.nodes.set(newLocationId, {
         id: newLocationId,
         name: newLocationName,
         neighbors: [], // Initialize neighbors
       })
       needsLayoutUpdate = true
+    } else {
+      this.mapData.nodes.get(newLocationId).name = newLocationName
     }
 
     const oldLocationId = this.currentLocationId

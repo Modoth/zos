@@ -15,7 +15,10 @@ let locales = {
     cancelButton: '取消',
     submitButton: '提交',
     applyButton: '应用',
-    playerStatsTitle: '玩家状态'
+    playerStatsTitle: '玩家状态',
+    noDescription: '无可用描述。',
+    useItemAction: '使用',
+    dropItemAction: '丢弃',
   },
 };
 let currentLocale = 'zh-CN';

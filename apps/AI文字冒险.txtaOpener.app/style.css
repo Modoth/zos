@@ -41,10 +41,7 @@ body {
   box-shadow: 0 4px 8px -4px rgba(0, 0, 0, 0.7);
 }
 .top-section-header {
-  background: rgba(0, 0, 0, 0.5);
-  color: var(--gold-color);
   text-shadow: 1px 1px 2px #000;
-  border-bottom: 1px solid #000;
 }
 .minimap-viewer {
   background-color: rgba(0, 0, 0, 0.3);
@@ -287,10 +284,10 @@ body {
 }
 
 .top-section-header {
-  padding: 6px 16px;
+  padding: 10px 0px;
   font-size: 1em;
   font-weight: 700;
-  text-align: center;
+  /* text-align: center; */
 }
 
 #topHeaderTitle {
@@ -323,6 +320,13 @@ body {
   padding: 8px;
   box-sizing: border-box;
   font-size: xx-small;
+  opacity: 0.2;
+
+  &:hover {
+    background: #0000;
+    opacity: unset;
+    backdrop-filter: blur(5px);
+  }
 }
 
 .player-stats-overlay h4 {
@@ -340,7 +344,7 @@ body {
 }
 
 .player-stat-item .stat-value {
-  color: var(--tft-text-dim);
+  color: var(--tft-text-light);
   font-weight: bold;
 }
 
@@ -428,6 +432,7 @@ body {
   display: flex;
   overflow: hidden;
   padding: 16px;
+  padding-top: 0;
   gap: 16px;
 }
 
@@ -468,7 +473,7 @@ h3 {
 }
 
 .timeline-entry.player-action {
-  color: var(--tft-npc-color);
+  color: var(--gold-color);
 }
 
 .timeline-entry.error {
@@ -641,7 +646,7 @@ h3 {
     0 0 5px #000,
     0 0 10px #000;
   pointer-events: none;
-  height: 4.2em; 
+  height: 2.1em;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -663,4 +668,48 @@ h3 {
   animation-name: scroll-subtitle;
   animation-fill-mode: forwards;
   animation-timing-function: linear;
+}
+
+.timeline-entry p,
+#subtitle-display div p {
+  margin-top: 0;
+  margin-bottom: 0.5em;
+}
+
+.timeline-entry p:last-child,
+#subtitle-display div p:last-child {
+  margin-bottom: 0;
+}
+
+.timeline-entry ul,
+.timeline-entry ol,
+#subtitle-display div ul,
+#subtitle-display div ol {
+  padding-left: 20px;
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+
+.timeline-entry h1,
+.timeline-entry h2,
+.timeline-entry h3,
+#subtitle-display div h1,
+#subtitle-display div h2,
+#subtitle-display div h3 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  font-weight: bold;
+}
+
+.timeline-entry h1,
+#subtitle-display div h1 {
+  font-size: 1.4em;
+}
+.timeline-entry h2,
+#subtitle-display div h2 {
+  font-size: 1.2em;
+}
+.timeline-entry h3,
+#subtitle-display div h3 {
+  font-size: 1.1em;
 }

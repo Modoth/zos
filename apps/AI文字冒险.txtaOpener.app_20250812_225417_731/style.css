@@ -110,15 +110,6 @@ body {
   color: var(--tft-gold);
   border-color: var(--tft-gold);
 }
-.minimap-subtitle {
-  color: var(--tft-gold);
-  text-shadow:
-    1px 1px 0 #000,
-    -1px -1px 0 #000,
-    1px -1px 0 #000,
-    -1px 1px 0 #000,
-    2px 2px 3px rgba(0, 0, 0, 0.7);
-}
 .panel {
   background-color: transparent;
 }
@@ -316,46 +307,6 @@ body {
   box-sizing: border-box;
 }
 
-#scene-subtitle-container {
-  position: absolute;
-  bottom: 10px;
-  left: 5%;
-  right: 5%;
-  height: 6em; /* Approx 3 lines */
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  -webkit-mask-image: linear-gradient(transparent 0%, black 25%);
-  mask-image: linear-gradient(transparent 0%, black 25%);
-  /* display: none; */
-}
-
-.scene-subtitle-line {
-  color: var(--tft-gold);
-  text-shadow:
-    1px 1px 2px rgba(0, 0, 0, 0.8),
-    0 0 5px rgba(0, 0, 0, 0.5);
-  font-family: 'Cinzel', serif;
-  font-size: 1.2em;
-  font-weight: 700;
-  text-align: center;
-  line-height: 1.4;
-  flex-shrink: 0;
-  padding: 0;
-  margin: 0;
-  animation: fade-in 0.4s ease-out;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .player-stats-overlay {
   position: absolute;
   top: 0;
@@ -369,9 +320,16 @@ body {
   gap: 2px;
   flex-wrap: wrap;
   justify-content: space-between;
-  padding: 0 8px;
+  padding: 8px;
   box-sizing: border-box;
-  /* opacity: 0.8; */
+  font-size: xx-small;
+  opacity: 0.2;
+
+  &:hover {
+    background: #0000;
+    opacity: unset;
+    backdrop-filter: blur(5px);
+  }
 }
 
 .player-stats-overlay h4 {
@@ -381,7 +339,7 @@ body {
 .player-stat-item {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px;
 }
 
 .player-stat-item .stat-name {
@@ -389,7 +347,7 @@ body {
 }
 
 .player-stat-item .stat-value {
-  color: var(--tft-text-dim);
+  color: var(--tft-text-light);
   font-weight: bold;
 }
 
@@ -412,7 +370,6 @@ body {
   flex-direction: column;
   gap: 10px;
   padding: 8px 16px;
-  overflow-y: auto;
   max-height: 150px;
   scrollbar-width: none;
 }
@@ -518,7 +475,7 @@ h3 {
 }
 
 .timeline-entry.player-action {
-  font-style: italic;
+  color: var(--primary-color);
 }
 
 .timeline-entry.error {
@@ -530,17 +487,9 @@ h3 {
   display: none !important;
 }
 
-.action-button[data-tooltip='']::after {
-  display: none;
-}
-
-.action-button[data-tooltip]::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 8px;
+/* Tooltip */
+.tooltip-popup {
+  position: fixed;
   background-color: var(--tft-bg-dark, #111);
   color: var(--tft-text-light, #eee);
   padding: 8px 12px;
@@ -552,17 +501,17 @@ h3 {
   text-align: left;
   width: max-content;
   max-width: 300px;
+  pointer-events: none;
+  z-index: 1001;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   opacity: 0;
   visibility: hidden;
-  pointer-events: none;
   transition:
     opacity 0.2s ease-in-out,
     visibility 0.2s ease-in-out;
-  z-index: 10;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
-.action-button[data-tooltip]:hover::after {
+.tooltip-popup.visible {
   opacity: 1;
   visibility: visible;
 }
@@ -643,4 +592,82 @@ h3 {
 
 .text-input-button.primary:hover {
   filter: brightness(1.1);
+}
+
+/* Context Menu */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  background-color: var(--tft-bg-dark, #121218);
+  border: 1px solid var(--tft-border-light, #4a4a55);
+  border-radius: 4px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+  padding: 4px 0;
+  min-width: 120px;
+}
+
+.context-menu-item {
+  padding: 8px 16px;
+  color: var(--tft-text-light, #f0e8d0);
+  cursor: pointer;
+  font-size: 0.9em;
+}
+
+.context-menu-item:hover {
+  background-color: var(--tft-button-hover-bg, #4d4d5a);
+  color: var(--tft-gold, #ffd700);
+}
+
+/* Inventory Item */
+.inventory-item {
+  cursor: pointer;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.inventory-item:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: var(--tft-border-light);
+}
+
+#subtitle-display {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90%;
+  box-sizing: border-box;
+  color: var(--tft-text-light, #f0e8d0);
+  text-align: center;
+  font-size: 1.1em;
+  font-weight: bold;
+  line-height: 1.4;
+  text-shadow:
+    1px 1px 2px #000,
+    0 0 5px #000,
+    0 0 10px #000;
+  pointer-events: none;
+  height: 4.2em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 30%,
+    black 90%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 30%,
+    black 90%,
+    transparent
+  );
+}
+
+#subtitle-display > div.scrolling {
+  animation-name: scroll-subtitle;
+  animation-fill-mode: forwards;
+  animation-timing-function: linear;
 }
