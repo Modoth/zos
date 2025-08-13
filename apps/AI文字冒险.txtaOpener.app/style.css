@@ -472,8 +472,9 @@ h3 {
   line-height: 1.5;
 }
 
-.timeline-entry.player-action {
+.timeline-entry.player-action > .timeline-entry-title {
   color: var(--gold-color);
+  font-weight: bold;
 }
 
 .timeline-entry.error {
@@ -637,7 +638,6 @@ h3 {
   width: 90%;
   box-sizing: border-box;
   color: var(--tft-text-light, #f0e8d0);
-  text-align: center;
   font-size: 1.1em;
   font-weight: bold;
   line-height: 1.4;

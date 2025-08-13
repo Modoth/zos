@@ -163,18 +163,46 @@ const generateContext = (apiInfos, { wrapChangableObject }) => {
             }, '${window.location.origin}')
             return
           }
-          const p = data.taskId && tasks[data.taskId]
-          if(p){
-            const {resolve, reject} = p
-            if(data.taskError){
-              reject(data.taskError)
-            }else{
-              resolve(data.taskResult)
+          const { taskId:id, taskResult: result, taskGenerator:generator, taskDone:done, taskError:error } = data
+          const { resolve, reject } = tasks[id]
+          if (tasks[id].generator) {
+            tasks[id].generator.push({ result, done, error })
+            delete tasks[id].resolve
+            delete tasks[id].reject
+            resolve?.()
+            return
+          }
+
+          if (!generator) {
+            delete tasks[id]
+            if (error !== undefined) {
+              reject(error)
+            } else {
+              resolve(result)
             }
+            return
           }
-          if(data.taskId){
-            tasks[data.taskId] = null
-          }
+          tasks[id].generator = []
+          resolve(
+            (async function* () {
+              while (true) {
+                tasks[id].generator.length ||
+                  (await new Promise((resolve, reject) => {
+                    tasks[id].resolve = resolve
+                    tasks[id].reject = reject
+                  }))
+                const { result, done, error } = tasks[id].generator.shift()
+                if (error !== undefined) {
+                  throw error
+                }
+                if (done) {
+                  delete tasks[id]
+                  return
+                }
+                yield result
+              }
+            })(),
+          )
         })
         const postMessageAsync = (type, data) => new Promise((resolve, reject)=>{
           const taskId = Math.random().toString().slice(2, 34);
@@ -247,26 +275,31 @@ class ExternalAppOpener {
 
     let lastHeartBeatTime = Date.now()
     let clientWindow
+    const generatorStrings = new Set([
+      '[object AsyncGenerator]',
+      '[object Generator]',
+    ])
+    const isGenerator = (obj) =>
+      obj && generatorStrings.has(Object.prototype.toString.call(obj))
     const listener = async (ev) => {
       if (!ev.data || ev.data.token !== token) {
         return
       }
       ev.stopPropagation()
       const w = ev.source
-      const reply = (taskResult, taskError) =>
+      const reply = (data = {}) =>
         w.postMessage(
           {
             token,
             taskId: ev.data.taskId,
-            taskResult,
-            taskError,
+            ...data,
           },
           '*',
         )
       if (ev.data.taskType === taskTypes.heartBeat) {
         lastHeartBeatTime = Date.now()
         clientWindow = w
-        reply(null)
+        reply()
         return
       }
       if (ev.data.taskType === taskTypes.rpc) {
@@ -284,9 +317,17 @@ class ExternalAppOpener {
         } catch (error) {
           taskError = String(error)
         }
-        reply(taskResult, taskError)
+        if (isGenerator(taskResult)) {
+          reply({ taskGenerator: true })
+          for await (const i of taskResult) {
+            reply({ taskResult: i })
+          }
+          reply({ taskDone: true })
+        } else {
+          reply({ taskResult, taskError })
+        }
       } else {
-        reply(null)
+        reply()
       }
     }
     window.addEventListener('message', listener)
@@ -418,13 +459,16 @@ class ExternalAppOpener {
         {
           $ai: {
             chat: async (prompt) => {
-              if (!this.aiClient) {
-                this.aiClient = true
+              if (!view.aiClient) {
+                view.aiClient = true
                 const aiClient = await this.shell.createAIClient(view.wid)
                 await aiClient.init?.()
-                this.aiClient = aiClient
+                view.aiClient = aiClient
               }
-              const res = await this.aiClient.chat(prompt)
+              const res = await view.aiClient.chat(prompt)
+              if(prompt.stream){
+                return res.data
+              }
               let dataSb = []
               for await (let delta of res.data) {
                 if (delta === undefined || delta === null) {

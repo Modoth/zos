@@ -269,7 +269,10 @@ export class TextAdventureClient {
         // Otherwise, execute the action by sending to AI
         this.setLoading(true)
         this.conversationHistory.push({ role: 'user', content: action.id })
-        this.logEntry(action.text, 'player-action')
+        this.logEntry(
+          { title: action.text, text: action.description ?? '' },
+          'player-action',
+        )
         await this.getNextStep()
       }
     }
@@ -346,14 +349,14 @@ export class TextAdventureClient {
                   location: {
                     type: 'object',
                     properties: {
-                      coordinateId: {
+                      coordinateOnlyId: {
                         type: 'string',
                       },
                       name: {
                         type: 'string',
                       },
                     },
-                    required: ['coordinateId', 'name'],
+                    required: ['coordinateOnlyId', 'name'],
                   },
                 },
                 required: ['role', 'location', 'stats', 'inventory'],
@@ -614,7 +617,10 @@ export class TextAdventureClient {
     this.actionsEl.appendChild(groupDiv)
   }
 
-  logEntry(text, className) {
+  logEntry(data, className) {
+    let title = data?.title
+    let text = data?.text ?? data
+
     const entry = document.createElement('div')
     entry.className = `timeline-entry ${className || ''}`
     if (className === 'game-response') {
@@ -626,9 +632,17 @@ export class TextAdventureClient {
     } else {
       entry.innerHTML = text.replace(/\n/g, '<br>')
     }
-    this.logEl.prepend(entry)
+    if (title) {
+      const titleEle = document.createElement('div')
+      titleEle.classList.add('timeline-entry-title')
+      titleEle.innerText = title
+      entry.prepend(titleEle)
+    }
+    this.logEl.append(entry)
     if ('player-action' === className) {
-      this.logEl.scrollTop = 0
+      setTimeout(() => {
+        entry.scrollIntoView()
+      }, 0)
     }
   }
 
@@ -913,10 +927,10 @@ export class TextAdventureClient {
 
   // --- Minimap Methods ---
   updateMapState(location) {
-    if (!location?.coordinateId) {
+    if (!location?.coordinateOnlyId) {
       return
     }
-    const newLocationId = location.coordinateId
+    const newLocationId = location.coordinateOnlyId
     const newLocationName = location.name
     let needsLayoutUpdate = false
 
