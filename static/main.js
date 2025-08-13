@@ -2161,6 +2161,15 @@ const main = async () => {
                 ...apps,
                 ...actions,
               ].filter((m) => m)
+              if (item.provider !== pname) {
+                menus.unshift({
+                  name: '在目录中打开',
+                  onclick: async () => {
+                    desktop.goto(item.provider, item.relativePath)
+                    shell.openWindow(desktop)
+                  },
+                })
+              }
               e.stopPropagation()
               shell
                 .promptSelection(item.filename, menus, { at: itemIcon })
