@@ -67,6 +67,7 @@ export class TextAdventureClient {
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
     this.playerStats = []
     this.playerInventory = []
+    this.sceneObjects = []
     this.contextMenuEl = null
     this.hideDisplayTimeout = null
     this.tooltipEl = null
@@ -237,42 +238,45 @@ export class TextAdventureClient {
       this.renderCurrentMenu()
       return // Stop further processing
     }
-    if (this.isLoading) return
+
     // Handle action button clicks
     const button = event.target.closest('.action-button')
-    if (button) {
-      // Check for our special manual input button first
-      if (button.dataset.action === 'manual-input') {
-        this.handleManualInputAction()
-        return
-      }
+    if (!button) {
+      return
+    }
+    // Check for our special manual input button first
+    if (!this.isLoading && button.dataset.action === 'manual-input') {
+      this.handleManualInputAction()
+      return
+    }
 
-      // Find the action from the current menu level
-      const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
-      if (!currentMenu || !currentMenu.actions) return
+    // Find the action from the current menu level
+    const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
+    if (!currentMenu || !currentMenu.actions) return
 
-      const actionIndex = parseInt(button.dataset.actionIndex, 10)
-      const action = currentMenu.actions[actionIndex]
+    const actionIndex = parseInt(button.dataset.actionIndex, 10)
+    const action = currentMenu.actions[actionIndex]
 
-      if (!action) return
+    if (!action) return
 
-      // If the action has a submenu, navigate into it
-      if (action.actions && action.actions.length > 0) {
-        this.menuBreadcrumbs.push({
-          text: action.text,
-          actions: action.actions,
-        })
-        this.renderCurrentMenu()
-      } else if (action.playerAction) {
-        // Otherwise, execute the action by sending to AI
-        this.setLoading(true)
-        this.conversationHistory.push({ role: 'user', content: action.id })
-        this.logEntry(
-          { title: action.text, text: action.description ?? '' },
-          'player-action',
-        )
-        await this.getNextStep()
-      }
+    // If the action has a submenu, navigate into it
+    if (action.actions && action.actions.length > 0) {
+      this.menuBreadcrumbs.push({
+        text: action.text,
+        actions: action.actions,
+      })
+      this.renderCurrentMenu()
+      return
+    }
+
+    if (!this.isLoading && action.playerAction) {
+      this.setLoading(true)
+      this.conversationHistory.push({ role: 'user', content: action.id })
+      this.logEntry(
+        { title: action.text, text: action.description ?? '' },
+        'player-action',
+      )
+      await this.getNextStep()
     }
   }
 
@@ -336,7 +340,7 @@ export class TextAdventureClient {
                       items: {
                         type: 'object',
                         properties: {
-                          id: {
+                          name: {
                             type: 'string',
                           },
                           path: {
@@ -350,8 +354,25 @@ export class TextAdventureClient {
                           description: {
                             type: 'string',
                           },
+                          actions: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              properties: {
+                                text: {
+                                  type: 'string',
+                                },
+                                description: {
+                                  type: 'string',
+                                },
+                              },
+                              required: ['text', 'description'],
+                            },
+                            description:
+                              'actions that can take on this object/character.',
+                          },
                         },
-                        required: ['id', 'path', 'description'],
+                        required: ['name', 'path', 'actions'],
                       },
                     },
                   },
@@ -578,8 +599,9 @@ export class TextAdventureClient {
 
   updateUI(game, actions) {
     const { name, scene } = game
-    const { markdownDescription, objectsAndCharacters, colors } = scene
+    const { markdownDescription, colors } = scene
 
+    this.sceneObjects = scene.objectsAndCharacters || []
     this.topHeaderTitle.innerText = this.fileName + ' - ' + name
     this.applyTheme(colors)
 
@@ -624,7 +646,7 @@ export class TextAdventureClient {
             textWrapper.style.animationDuration = `${animationDuration}ms`
             textWrapper.classList.add('scrolling')
           } else {
-            textWrapper.style.transform = `translateY(${
+            textWrapper.style.transform = `translateY(${ 
               (containerHeight - textHeight) / 2
             }px)`
           }
@@ -635,12 +657,33 @@ export class TextAdventureClient {
     // Store the old path to try and restore it
     const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
 
-    // Build the new action tree from the flat list of actions and interactable objects/characters
-    const allActions = [
-      ...(actions || []).map((a) => ({ ...a, playerAction: true })),
-      ...(objectsAndCharacters || []),
-    ]
-    this.actionTree = this.buildActionTree(allActions)
+    // Start with the flat list of global actions
+    const allFlatActions = (actions || []).map((a) => ({
+      ...a,
+      playerAction: true,
+    }))
+
+    // Convert object/character actions into the same flat action format, using their path
+    this.sceneObjects.forEach((obj) => {
+      if (
+        obj.path &&
+        obj.path.length > 0 &&
+        obj.actions &&
+        obj.actions.length > 0
+      ) {
+        obj.actions.forEach((action) => {
+          allFlatActions.push({
+            path: [...obj.path, obj.name, action.text], // The menu path is the object's path plus the action text
+            id: `${action.text} ${obj.name}`, // The command sent to the LLM
+            description: action.description || '',
+            playerAction: true,
+          })
+        })
+      }
+    })
+
+    // Build a single, unified action tree from all flat actions
+    this.actionTree = this.buildActionTree(allFlatActions)
 
     // Restore the breadcrumb path if it still exists in the new tree
     const newBreadcrumbs = [
@@ -729,6 +772,7 @@ export class TextAdventureClient {
       const manualInputButtonClone = this.buttonTemplate.content.cloneNode(true)
       const manualInputButton = manualInputButtonClone.querySelector('button')
       manualInputButton.textContent = t('manualInputAction', 'Input')
+      manualInputButton.classList.add('player-action')
       manualInputButton.dataset.action = 'manual-input'
       manualInputButton.dataset.tooltip = t(
         'manualInputTooltip',
@@ -810,6 +854,7 @@ export class TextAdventureClient {
     const targetRect = targetEl.getBoundingClientRect()
     const tooltipRect = tooltip.getBoundingClientRect()
     const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
     const margin = 8
 
     // Position above the button by default
@@ -826,6 +871,11 @@ export class TextAdventureClient {
     // Adjust vertical position (if it overflows top, show below)
     if (top < margin) {
       top = targetRect.bottom + margin
+    }
+
+    // Final check to ensure it's not off the bottom of the screen
+    if (top + tooltipRect.height > viewportHeight - margin) {
+      top = viewportHeight - tooltipRect.height - margin
     }
 
     tooltip.style.left = `${left}px`
@@ -943,8 +993,13 @@ export class TextAdventureClient {
 
     const stats = this.playerStats || []
     const inventory = this.playerInventory || []
+    const sceneObjects = this.sceneObjects || []
 
-    if (stats.length === 0 && inventory.length === 0) {
+    if (
+      stats.length === 0 &&
+      inventory.length === 0 &&
+      sceneObjects.length === 0
+    ) {
       this.playerStatsOverlay.classList.add('hidden')
       return
     }
@@ -958,8 +1013,7 @@ export class TextAdventureClient {
       statItem.querySelector('.stat-value').textContent = stat.value
       statsList.appendChild(statItemClone)
     })
-
-    inventory.forEach((item) => {
+    ;[...inventory, ...sceneObjects].forEach((item) => {
       const statItemClone = this.statItemTemplate.content.cloneNode(true)
       const statItem = statItemClone.querySelector('.player-stat-item')
       statItem.classList.add('inventory-item')
@@ -967,7 +1021,8 @@ export class TextAdventureClient {
         item.description || t('noDescription', 'No description available.')
 
       statItem.querySelector('.stat-name').textContent = item.name
-      statItem.querySelector('.stat-value').textContent = item.count
+      statItem.querySelector('.stat-value').textContent =
+        item.count && item.count == '1' ? item.count : ''
 
       statItem.addEventListener('click', (event) => {
         this.showContextMenu(event, item)
@@ -1009,14 +1064,16 @@ export class TextAdventureClient {
 
     this.closeContextMenu() // Close any existing menu
 
-    if (!item.operations || item.operations.length === 0) {
+    const operations = item.operations ?? item.actions
+
+    if (!operations?.length) {
       return // No operations for this item
     }
 
     const menu = document.createElement('div')
     menu.className = 'context-menu'
 
-    item.operations.forEach((operation) => {
+    operations.forEach((operation) => {
       const menuItem = document.createElement('div')
       menuItem.className = 'context-menu-item'
       menuItem.textContent = operation.text
@@ -1026,7 +1083,7 @@ export class TextAdventureClient {
       menuItem.addEventListener('click', (e) => {
         e.stopPropagation()
         this.closeContextMenu()
-        this.performItemAction(operation.text) // Use the operation text directly
+        this.performItemAction(operation.text + ' ' + item.name) // Use the operation text directly
       })
       menu.appendChild(menuItem)
     })

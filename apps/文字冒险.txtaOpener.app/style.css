@@ -512,7 +512,7 @@ h3 {
   white-space: pre-wrap;
   text-align: left;
   width: max-content;
-  max-width: 300px;
+  max-width: min(300px, calc(100vw - 16px));
   pointer-events: none;
   z-index: 1001;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);

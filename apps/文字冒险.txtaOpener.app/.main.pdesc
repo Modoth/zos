@@ -38,3 +38,11 @@ this is a text adventure game client which connect a llm server, update this gam
 1. change the context menu's action of the inventory items to the operations property of the item. when hover the inventory items, popup their description
 2. render the objectsAndCharacters in the game-actions as a root menu
 3. use scene.colors to set the theme of the game to fit the scene
+
+render the game.scene.objectsAndCharacters in the stats-list just like render inventory, with hover tooltips and context menus
+
+render the objectsAndCharacters in the game-actions as a root menu, if the object/character has actions, render it's actions as submenus
+
+use path instead name of objects/characters in the objectsAndCharacters to create menus in the game-actions
+
+fix tooltips of the player-stat-item and action-button out of screen with too large width 
