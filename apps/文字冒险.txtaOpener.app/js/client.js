@@ -729,26 +729,31 @@ export class TextAdventureClient {
 
     // --- Start of Unread Badge logic (Stateful) ---
     const markUnreadStatus = (nodes, newReadActions) => {
+      let hasUnreadStatus = false
       for (const node of nodes) {
         node.hasUnread = false // Reset
 
         if (node.actions && node.actions.length > 0) {
           // Directory: its status is true if any child is unread
-          if (markUnreadStatus(node.actions)) {
+          if (markUnreadStatus(node.actions, newReadActions)) {
             node.hasUnread = true
-            newReadActions.add(node.id)
+            hasUnreadStatus = true
           }
         } else if (node.playerAction) {
           // Leaf Action: its status is true if it hasn't been read
           if (!this.readActions.has(node.id)) {
             node.hasUnread = true
+            hasUnreadStatus = true
+          } else {
             newReadActions.add(node.id)
           }
         }
       }
-      return newReadActions
+      return hasUnreadStatus
     }
-    this.readActions = markUnreadStatus(this.actionTree, new Set())
+    const newReadActions = new Set()
+    markUnreadStatus(this.actionTree, newReadActions)
+    this.readActions = newReadActions
     // --- End of Unread Badge logic ---
 
     // Restore the breadcrumb path if it still exists in the new tree
@@ -815,28 +820,20 @@ export class TextAdventureClient {
 
     const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
     if (currentMenu.actions && currentMenu.actions.length > 0) {
-      const hasUnreadStatus = (nodes) => {
-        const newReadActions = new Set()
-        for (const node of nodes) {
-          node.hasUnread = false // Reset
-
-          if (node.actions && node.actions.length > 0) {
-            // Directory: its status is true if any child is unread
-            if (markUnreadStatus(node.actions)) {
-              node.hasUnread = true
-              newReadActions.add(node.id)
-            }
-          } else if (node.playerAction) {
-            // Leaf Action: its status is true if it hasn't been read
-            if (!this.readActions.has(node.id)) {
-              return true
-            }
+      const hasUnreadStatus = (node) => {
+        if (node.playerAction) {
+          if (!this.readActions.has(node.id)) {
+            return true
           }
         }
-        return newReadActions
+        for (const child of node.actions ?? []) {
+          if (hasUnreadStatus(child)) {
+            return true
+          }
+        }
       }
-      markUnreadStatus(currentMenu)
       currentMenu.actions.forEach((action, index) => {
+        action.hasUnread = hasUnreadStatus(action)
         const buttonClone = this.buttonTemplate.content.cloneNode(true)
         const button = buttonClone.querySelector('button')
         let buttonText = action.text
@@ -921,11 +918,11 @@ export class TextAdventureClient {
   setLoading(isLoading) {
     this.isLoading = isLoading
     this.root.style.cursor = isLoading ? 'wait' : 'default'
-    this.actionsEl
-      .querySelectorAll('.action-button.player-action')
-      .forEach((button) => {
-        button.disabled = isLoading
-      })
+    if (isLoading) {
+      this.root.classList.add('loading')
+    } else {
+      this.root.classList.remove('loading')
+    }
   }
 
   // --- Tooltip Methods ---
