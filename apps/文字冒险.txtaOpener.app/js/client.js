@@ -64,6 +64,7 @@ export class TextAdventureClient {
     this.conversationHistory = []
     this.isLoading = false
     this.actionTree = []
+    this.readActions = new Set()
     this.menuBreadcrumbs = [] // e.g., [{text, actions}]
     this.playerStats = []
     this.playerInventory = []
@@ -222,6 +223,34 @@ export class TextAdventureClient {
     }
   }
 
+  async handlePasteDebugAction() {
+    if (!navigator.clipboard?.readText) {
+      alert('Clipboard API not available in this browser.')
+      return
+    }
+    try {
+      this.setLoading(true)
+      const text = await navigator.clipboard.readText()
+      if (!text) {
+        this.logEntry('Clipboard is empty.', 'error')
+        return
+      }
+      const responseData = JSON.parse(text)
+
+      // We pass the raw text as the second argument to be stored in history
+      this.processAIResponse(responseData, text)
+      this.logEntry(
+        'Successfully updated UI from clipboard data.',
+        'game-response',
+      )
+    } catch (error) {
+      console.error('Error pasting debug data:', error)
+      this.logEntry(`Paste Error: ${error.message}`, 'error')
+    } finally {
+      this.setLoading(false)
+    }
+  }
+
   async handleActionClick(event) {
     // Prioritize breadcrumb clicks
     const breadcrumbLink = event.target.closest('.breadcrumb-link')
@@ -249,6 +278,10 @@ export class TextAdventureClient {
       this.handleManualInputAction()
       return
     }
+    if (!this.isLoading && button.dataset.action === 'paste-debug') {
+      this.handlePasteDebugAction()
+      return
+    }
 
     // Find the action from the current menu level
     const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
@@ -270,6 +303,9 @@ export class TextAdventureClient {
     }
 
     if (!this.isLoading && action.playerAction) {
+      delete action.hasUnread
+      button.classList.remove('has-unread')
+      this.readActions.add(action.id)
       this.setLoading(true)
       this.conversationHistory.push({ role: 'user', content: action.id })
       this.logEntry(
@@ -484,6 +520,32 @@ export class TextAdventureClient {
     }
   }
 
+  processAIResponse(responseData, rawResponseString) {
+    if (rawResponseString) {
+      this.conversationHistory.push({
+        role: 'assistant',
+        content: rawResponseString,
+      })
+    }
+
+    if (responseData.player.location) {
+      this.updateMapState(responseData.player.location)
+    }
+
+    if (responseData.player.stats) {
+      this.playerStats = responseData.player.stats
+    } else {
+      this.playerStats = []
+    }
+    if (responseData.player.inventory) {
+      this.playerInventory = responseData.player.inventory
+    } else {
+      this.playerInventory = []
+    }
+    this.logEntry(responseData.game.scene.markdownDescription, 'game-response')
+    this.updateUI(responseData.game, responseData.actions)
+  }
+
   async getNextStep() {
     try {
       if (typeof $ai === 'undefined' || typeof $ai.chat !== 'function') {
@@ -511,27 +573,7 @@ export class TextAdventureClient {
         await tryChat()
       }
 
-      this.conversationHistory.push({ role: 'assistant', content: response })
-
-      if (responseData.player.location) {
-        this.updateMapState(responseData.player.location)
-      }
-
-      if (responseData.player.stats) {
-        this.playerStats = responseData.player.stats
-      } else {
-        this.playerStats = []
-      }
-      if (responseData.player.inventory) {
-        this.playerInventory = responseData.player.inventory
-      } else {
-        this.playerInventory = []
-      }
-      this.logEntry(
-        responseData.game.scene.markdownDescription,
-        'game-response',
-      )
-      this.updateUI(responseData.game, responseData.actions)
+      this.processAIResponse(responseData, response)
     } catch (error) {
       console.error('Error during AI chat:', error)
       const errorText = `Error: ${error.message}. Please check your setup.`
@@ -646,7 +688,7 @@ export class TextAdventureClient {
             textWrapper.style.animationDuration = `${animationDuration}ms`
             textWrapper.classList.add('scrolling')
           } else {
-            textWrapper.style.transform = `translateY(${ 
+            textWrapper.style.transform = `translateY(${
               (containerHeight - textHeight) / 2
             }px)`
           }
@@ -684,6 +726,30 @@ export class TextAdventureClient {
 
     // Build a single, unified action tree from all flat actions
     this.actionTree = this.buildActionTree(allFlatActions)
+
+    // --- Start of Unread Badge logic (Stateful) ---
+    const markUnreadStatus = (nodes, newReadActions) => {
+      for (const node of nodes) {
+        node.hasUnread = false // Reset
+
+        if (node.actions && node.actions.length > 0) {
+          // Directory: its status is true if any child is unread
+          if (markUnreadStatus(node.actions)) {
+            node.hasUnread = true
+            newReadActions.add(node.id)
+          }
+        } else if (node.playerAction) {
+          // Leaf Action: its status is true if it hasn't been read
+          if (!this.readActions.has(node.id)) {
+            node.hasUnread = true
+            newReadActions.add(node.id)
+          }
+        }
+      }
+      return newReadActions
+    }
+    this.readActions = markUnreadStatus(this.actionTree, new Set())
+    // --- End of Unread Badge logic ---
 
     // Restore the breadcrumb path if it still exists in the new tree
     const newBreadcrumbs = [
@@ -749,13 +815,40 @@ export class TextAdventureClient {
 
     const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
     if (currentMenu.actions && currentMenu.actions.length > 0) {
+      const hasUnreadStatus = (nodes) => {
+        const newReadActions = new Set()
+        for (const node of nodes) {
+          node.hasUnread = false // Reset
+
+          if (node.actions && node.actions.length > 0) {
+            // Directory: its status is true if any child is unread
+            if (markUnreadStatus(node.actions)) {
+              node.hasUnread = true
+              newReadActions.add(node.id)
+            }
+          } else if (node.playerAction) {
+            // Leaf Action: its status is true if it hasn't been read
+            if (!this.readActions.has(node.id)) {
+              return true
+            }
+          }
+        }
+        return newReadActions
+      }
+      markUnreadStatus(currentMenu)
       currentMenu.actions.forEach((action, index) => {
         const buttonClone = this.buttonTemplate.content.cloneNode(true)
         const button = buttonClone.querySelector('button')
         let buttonText = action.text
+
         if (action.actions && action.actions.length > 0) {
           buttonText += '...'
         }
+
+        if (action.hasUnread) {
+          button.classList.add('has-unread')
+        }
+
         button.textContent = buttonText
         button.dataset.actionIndex = index // Use index to find it later
         button.dataset.tooltip = action.description || ''
@@ -779,6 +872,17 @@ export class TextAdventureClient {
         'Enter a custom action',
       )
       buttonsDiv.appendChild(manualInputButtonClone)
+
+      const pasteButtonClone = this.buttonTemplate.content.cloneNode(true)
+      const pasteButton = pasteButtonClone.querySelector('button')
+      pasteButton.textContent = t('pasteDebugAction', 'Paste')
+      // pasteButton.classList.add('player-action') // To be disabled on loading
+      pasteButton.dataset.action = 'paste-debug'
+      pasteButton.dataset.tooltip = t(
+        'pasteDebugTooltip',
+        'Paste debug data from clipboard to update UI',
+      )
+      buttonsDiv.appendChild(pasteButtonClone)
     }
 
     groupDiv.appendChild(buttonsDiv)
@@ -828,6 +932,29 @@ export class TextAdventureClient {
   handleActionMouseOver(event) {
     const button = event.target.closest('.action-button[data-tooltip]')
     if (button) {
+      // Find the action from the current menu level to mark it as read
+      const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
+      if (currentMenu && currentMenu.actions) {
+        const actionIndex = parseInt(button.dataset.actionIndex, 10)
+        if (!isNaN(actionIndex)) {
+          const action = currentMenu.actions[actionIndex]
+          // If it's a leaf node (no sub-actions), mark it as read on hover.
+          if (
+            action &&
+            (!action.actions || action.actions.length === 0) &&
+            action.playerAction
+          ) {
+            if (!this.readActions.has(action.id)) {
+              delete action.hasUnread
+              this.readActions.add(action.id)
+              button.classList.remove('has-unread')
+              // Parent directory unread status will be correctly recalculated on navigation.
+            }
+          }
+        }
+      }
+
+      // Show the tooltip
       const tooltipText = button.dataset.tooltip
       if (tooltipText && tooltipText.trim() !== '') {
         this.showTooltip(button, tooltipText)

@@ -321,7 +321,8 @@ body {
   padding: 8px;
   box-sizing: border-box;
   font-size: xx-small;
-  opacity: 0.2;
+  /* opacity: 0.2; */
+  
 
   &:hover {
     background: #0000;
@@ -512,9 +513,11 @@ h3 {
   white-space: pre-wrap;
   text-align: left;
   width: max-content;
+  font-size: x-small;
   max-width: min(300px, calc(100vw - 16px));
   pointer-events: none;
   z-index: 1001;
+  box-sizing: border-box;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   opacity: 0;
   visibility: hidden;
@@ -725,4 +728,16 @@ h3 {
 .timeline-entry h3,
 #subtitle-display div h3 {
   font-size: 1.1em;
+}
+
+.action-button.has-unread::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  background-color: currentColor;
+  border-radius: 50%;
+  opacity: 0.2;
 }

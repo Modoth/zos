@@ -46,3 +46,17 @@ render the objectsAndCharacters in the game-actions as a root menu, if the objec
 use path instead name of objects/characters in the objectsAndCharacters to create menus in the game-actions
 
 fix tooltips of the player-stat-item and action-button out of screen with too large width 
+
+1. add a paste button beside the manual-input button to get data from the clipboard, it's just the same as the chat call's response to llm server, use this data instead of the current chat call to update the ui
+2. add a budget to the menu item in the game-actions if it has unread menuitems inside of it
+
+Add a badge to the buttons within game-actions to indicate an unread status.
+
+    For non-directory buttons: The unread status should be set to true upon creation. The status changes to false after the user hovers over the button to view its tooltip and then clicks it. This unread status must persist after the game-actions panel is refreshed.
+
+    For directory buttons: The unread status is set to true if any of its nested buttons have an unread status of true.
+
+Complete the i18n implementation of zh for the interface.
+
+fix the badge of the buttons to
+For non-directory buttons: The status changes to false after the user hovers over the button to view its tooltip or  clicks it
