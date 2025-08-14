@@ -3,7 +3,7 @@ let locales = {
     libraryName: '魔法书屋',
     libraryAdventureTitle: '文字冒险',
     gameLogTitle: '冒险日志',
-    actionsTitle: '行动',
+    actionsTitle: '菜单',
     playerAction: '玩家: {0}',
     gameResponse: '游戏: {0}',
     gameDescriptionPrefix: '重新开始一个文字游戏, 所有界面与游戏内容都使用中文。',

@@ -265,7 +265,7 @@ export class TextAdventureClient {
           actions: action.actions,
         })
         this.renderCurrentMenu()
-      } else {
+      } else if (action.playerAction) {
         // Otherwise, execute the action by sending to AI
         this.setLoading(true)
         this.conversationHistory.push({ role: 'user', content: action.id })
@@ -278,116 +278,197 @@ export class TextAdventureClient {
     }
   }
 
+  getResponseFormat() {
+    const colors = {
+      type: 'object',
+      description: 'Best colors in format "#XXXXXX" to describe the scene',
+      properties: {
+        sky: {
+          type: 'string',
+        },
+        'far-ground': {
+          type: 'string',
+        },
+        foreground: {
+          type: 'string',
+        },
+        player: {
+          type: 'string',
+        },
+        characters: {
+          type: 'string',
+        },
+        objects: {
+          type: 'string',
+        },
+      },
+      required: [
+        'sky',
+        'far-ground',
+        'foreground',
+        'player',
+        'characters',
+        'objects',
+      ],
+    }
+    return {
+      type: 'json_schema',
+      json_schema: {
+        name: 'response_format',
+        strict: 'true',
+        schema: {
+          type: 'object',
+          properties: {
+            game: {
+              type: 'object',
+              properties: {
+                name: {
+                  type: 'string',
+                },
+                scene: {
+                  type: 'object',
+                  properties: {
+                    markdownDescription: {
+                      type: 'string',
+                      description:
+                        'The descriptive markdown text of the current game scene, telling the player what is happening.',
+                    },
+                    objectsAndCharacters: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: {
+                            type: 'string',
+                          },
+                          path: {
+                            type: 'array',
+                            items: {
+                              type: 'string',
+                            },
+                            description:
+                              'Classification Hierarchy Path of an Object or Character.',
+                          },
+                          description: {
+                            type: 'string',
+                          },
+                        },
+                        required: ['id', 'path', 'description'],
+                      },
+                    },
+                  },
+                  required: ['markdownDescription', 'objectsAndCharacters'],
+                },
+              },
+              required: ['name', 'scene'],
+            },
+
+            player: {
+              type: 'object',
+              properties: {
+                role: {
+                  type: 'string',
+                },
+                stats: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: {
+                        type: 'string',
+                      },
+                      value: {
+                        type: 'string',
+                      },
+                    },
+                    required: ['name', 'value'],
+                  },
+                },
+                inventory: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: {
+                        type: 'string',
+                      },
+                      description: {
+                        type: 'string',
+                      },
+                      count: {
+                        type: 'string',
+                      },
+                      operations: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            text: {
+                              type: 'string',
+                            },
+                            description: {
+                              type: 'string',
+                            },
+                          },
+                          required: ['text', 'description'],
+                        },
+                        description: 'operations that can use on this item.',
+                      },
+                    },
+                    required: ['name', 'count', 'operations'],
+                  },
+                },
+                location: {
+                  type: 'object',
+                  properties: {
+                    coordinateOnlyId: {
+                      type: 'string',
+                    },
+                    name: {
+                      type: 'string',
+                    },
+                  },
+                  required: ['coordinateOnlyId', 'name'],
+                },
+              },
+              required: ['role', 'location', 'stats', 'inventory'],
+            },
+            actions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: {
+                    type: 'string',
+                  },
+                  path: {
+                    type: 'array',
+                    items: {
+                      type: 'string',
+                    },
+                    description: 'The path of the action in the menu.',
+                  },
+                  description: {
+                    type: 'string',
+                  },
+                },
+                required: ['id', 'path', 'description'],
+              },
+            },
+          },
+          required: ['game', 'player', 'actions'],
+        },
+      },
+    }
+  }
+
   async getNextStep() {
     try {
       if (typeof $ai === 'undefined' || typeof $ai.chat !== 'function') {
         throw new Error('$ai.chat is not available.')
       }
 
-      const responseFormat = {
-        type: 'json_schema',
-        json_schema: {
-          name: 'response_format',
-          strict: 'true',
-          schema: {
-            type: 'object',
-            properties: {
-              game: {
-                type: 'object',
-                properties: {
-                  name: {
-                    type: 'string',
-                  },
-                  sceneInMarkdown: {
-                    type: 'string',
-                    description:
-                      'The descriptive markdown text of the current game scene, telling the player what is happening.',
-                  },
-                },
-                required: ['name', 'sceneInMarkdown'],
-              },
-
-              player: {
-                type: 'object',
-                properties: {
-                  role: {
-                    type: 'string',
-                  },
-                  stats: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        name: {
-                          type: 'string',
-                        },
-                        value: {
-                          type: 'string',
-                        },
-                      },
-                      required: ['name', 'value'],
-                    },
-                  },
-                  inventory: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        name: {
-                          type: 'string',
-                        },
-                        description: {
-                          type: 'string',
-                        },
-                        count: {
-                          type: 'string',
-                        },
-                      },
-                      required: ['name', 'count', 'description'],
-                    },
-                  },
-                  location: {
-                    type: 'object',
-                    properties: {
-                      coordinateOnlyId: {
-                        type: 'string',
-                      },
-                      name: {
-                        type: 'string',
-                      },
-                    },
-                    required: ['coordinateOnlyId', 'name'],
-                  },
-                },
-                required: ['role', 'location', 'stats', 'inventory'],
-              },
-              actions: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    id: {
-                      type: 'string',
-                    },
-                    path: {
-                      type: 'array',
-                      items: {
-                        type: 'string',
-                      },
-                      description: 'The path of the action in the menu.',
-                    },
-                    description: {
-                      type: 'string',
-                    },
-                  },
-                  required: ['id', 'path', 'description'],
-                },
-              },
-            },
-            required: ['game', 'player', 'actions'],
-          },
-        },
-      }
+      const responseFormat = this.getResponseFormat()
 
       let response, responseData
       const tryChat = async () => {
@@ -424,7 +505,10 @@ export class TextAdventureClient {
       } else {
         this.playerInventory = []
       }
-      this.logEntry(responseData.game.sceneInMarkdown, 'game-response')
+      this.logEntry(
+        responseData.game.scene.markdownDescription,
+        'game-response',
+      )
       this.updateUI(responseData.game, responseData.actions)
     } catch (error) {
       console.error('Error during AI chat:', error)
@@ -459,6 +543,9 @@ export class TextAdventureClient {
         if (i === action.path.length - 1) {
           node.id = action.id
           node.description = action.description
+          if (action.playerAction) {
+            node.playerAction = true
+          }
         }
 
         currentLevel = node.actions
@@ -467,8 +554,33 @@ export class TextAdventureClient {
     return root
   }
 
-  updateUI({ name, sceneInMarkdown }, actions) {
+  applyTheme(colors) {
+    if (!colors) return
+    const rootStyle = document.documentElement.style
+
+    const colorMap = {
+      '--sky-color': colors.sky,
+      '--tft-bg-dark': colors.foreground,
+      '--tft-bg-stone': colors['far-ground'],
+      '--tft-gold': colors.player,
+      '--tft-player-color': colors.player,
+      '--tft-npc-color': colors.characters,
+      '--primary-color': colors.objects,
+    }
+
+    for (const [key, value] of Object.entries(colors)) {
+      if (value) {
+        rootStyle.setProperty('--scene-' + key, value)
+      }
+    }
+  }
+
+  updateUI(game, actions) {
+    const { name, scene } = game
+    const { markdownDescription, objectsAndCharacters, colors } = scene
+
     this.topHeaderTitle.innerText = this.fileName + ' - ' + name
+    this.applyTheme(colors)
 
     if (this.subtitleDisplayEl) {
       if (this.hideDisplayTimeout) {
@@ -481,12 +593,12 @@ export class TextAdventureClient {
       }
       this.subtitleDisplayEl.innerHTML = ''
 
-      if (sceneInMarkdown && sceneInMarkdown.trim() !== '') {
+      if (markdownDescription && markdownDescription.trim() !== '') {
         const textWrapper = document.createElement('div')
         if (typeof marked !== 'undefined') {
-          textWrapper.innerHTML = marked.parse(sceneInMarkdown)
+          textWrapper.innerHTML = marked.parse(markdownDescription)
         } else {
-          textWrapper.textContent = sceneInMarkdown
+          textWrapper.textContent = markdownDescription
         }
         this.subtitleDisplayEl.appendChild(textWrapper)
 
@@ -522,8 +634,12 @@ export class TextAdventureClient {
     // Store the old path to try and restore it
     const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
 
-    // Build the new action tree from the flat list
-    this.actionTree = this.buildActionTree(actions || [])
+    // Build the new action tree from the flat list of actions and interactable objects/characters
+    const allActions = [
+      ...(actions || []).map((a) => ({ ...a, playerAction: true })),
+      ...(objectsAndCharacters || []),
+    ]
+    this.actionTree = this.buildActionTree(allActions)
 
     // Restore the breadcrumb path if it still exists in the new tree
     const newBreadcrumbs = [
@@ -602,16 +718,17 @@ export class TextAdventureClient {
         buttonsDiv.appendChild(buttonClone)
       })
     }
-
-    const manualInputButtonClone = this.buttonTemplate.content.cloneNode(true)
-    const manualInputButton = manualInputButtonClone.querySelector('button')
-    manualInputButton.textContent = t('manualInputAction', 'Input')
-    manualInputButton.dataset.action = 'manual-input'
-    manualInputButton.dataset.tooltip = t(
-      'manualInputTooltip',
-      'Enter a custom action',
-    )
-    buttonsDiv.appendChild(manualInputButtonClone)
+    if (this.menuBreadcrumbs.length === 1) {
+      const manualInputButtonClone = this.buttonTemplate.content.cloneNode(true)
+      const manualInputButton = manualInputButtonClone.querySelector('button')
+      manualInputButton.textContent = t('manualInputAction', 'Input')
+      manualInputButton.dataset.action = 'manual-input'
+      manualInputButton.dataset.tooltip = t(
+        'manualInputTooltip',
+        'Enter a custom action',
+      )
+      buttonsDiv.appendChild(manualInputButtonClone)
+    }
 
     groupDiv.appendChild(buttonsDiv)
     this.actionsEl.appendChild(groupDiv)
@@ -847,6 +964,17 @@ export class TextAdventureClient {
         this.showContextMenu(event, item)
       })
 
+      statItem.addEventListener('mouseover', (event) => {
+        const target = event.currentTarget
+        const tooltipText = target.dataset.tooltip
+        if (tooltipText && tooltipText.trim()) {
+          this.showTooltip(target, tooltipText)
+        }
+      })
+      statItem.addEventListener('mouseout', () => {
+        this.hideTooltip()
+      })
+
       statsList.appendChild(statItemClone)
     })
   }
@@ -872,22 +1000,24 @@ export class TextAdventureClient {
 
     this.closeContextMenu() // Close any existing menu
 
+    if (!item.operations || item.operations.length === 0) {
+      return // No operations for this item
+    }
+
     const menu = document.createElement('div')
     menu.className = 'context-menu'
 
-    const actions = [
-      { key: 'useItemAction', command: 'useItemAction' },
-      { key: 'dropItemAction', command: 'dropItemAction' },
-    ]
-
-    actions.forEach((action) => {
+    item.operations.forEach((operation) => {
       const menuItem = document.createElement('div')
       menuItem.className = 'context-menu-item'
-      menuItem.textContent = t(action.key)
+      menuItem.textContent = operation.text
+      if (operation.description) {
+        menuItem.title = operation.description
+      }
       menuItem.addEventListener('click', (e) => {
         e.stopPropagation()
         this.closeContextMenu()
-        this.performItemAction(action.command, item.name)
+        this.performItemAction(operation.text) // Use the operation text directly
       })
       menu.appendChild(menuItem)
     })
@@ -915,13 +1045,12 @@ export class TextAdventureClient {
     menu.style.top = `${y}px`
   }
 
-  async performItemAction(action, itemName) {
+  async performItemAction(actionText) {
     if (this.isLoading) return
 
-    const text = `${t(action)} ${itemName}`
     this.setLoading(true)
-    this.conversationHistory.push({ role: 'user', content: text })
-    this.logEntry(text, 'player-action')
+    this.conversationHistory.push({ role: 'user', content: actionText })
+    this.logEntry(actionText, 'player-action')
     await this.getNextStep()
   }
 
