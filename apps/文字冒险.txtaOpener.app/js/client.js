@@ -222,8 +222,6 @@ export class TextAdventureClient {
   }
 
   async handleActionClick(event) {
-    if (this.isLoading) return
-
     // Prioritize breadcrumb clicks
     const breadcrumbLink = event.target.closest('.breadcrumb-link')
     if (breadcrumbLink) {
@@ -239,7 +237,7 @@ export class TextAdventureClient {
       this.renderCurrentMenu()
       return // Stop further processing
     }
-
+    if (this.isLoading) return
     // Handle action button clicks
     const button = event.target.closest('.action-button')
     if (button) {
@@ -421,14 +419,17 @@ export class TextAdventureClient {
                 location: {
                   type: 'object',
                   properties: {
-                    coordinateOnlyId: {
+                    id: {
+                      type: 'string',
+                    },
+                    fixedId: {
                       type: 'string',
                     },
                     name: {
                       type: 'string',
                     },
                   },
-                  required: ['coordinateOnlyId', 'name'],
+                  required: ['id', 'fixedId', 'name'],
                 },
               },
               required: ['role', 'location', 'stats', 'inventory'],
@@ -715,6 +716,12 @@ export class TextAdventureClient {
         button.textContent = buttonText
         button.dataset.actionIndex = index // Use index to find it later
         button.dataset.tooltip = action.description || ''
+        if (!action.actions?.length && !action.playerAction) {
+          button.disabled = true
+        }
+        if (action.playerAction) {
+          button.classList.add('player-action')
+        }
         buttonsDiv.appendChild(buttonClone)
       })
     }
@@ -766,9 +773,11 @@ export class TextAdventureClient {
   setLoading(isLoading) {
     this.isLoading = isLoading
     this.root.style.cursor = isLoading ? 'wait' : 'default'
-    this.actionsEl.querySelectorAll('.action-button').forEach((button) => {
-      button.disabled = isLoading
-    })
+    this.actionsEl
+      .querySelectorAll('.action-button.player-action')
+      .forEach((button) => {
+        button.disabled = isLoading
+      })
   }
 
   // --- Tooltip Methods ---
@@ -1056,10 +1065,10 @@ export class TextAdventureClient {
 
   // --- Minimap Methods ---
   updateMapState(location) {
-    if (!location?.coordinateOnlyId) {
+    if (!location?.fixedId) {
       return
     }
-    const newLocationId = location.coordinateOnlyId
+    const newLocationId = location.fixedId
     const newLocationName = location.name
     let needsLayoutUpdate = false
 
