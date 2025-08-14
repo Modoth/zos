@@ -56,6 +56,11 @@ export class TextAdventureClient {
       'description-editor-apply',
     )
 
+    this.manualPasteOverlay = document.getElementById('manual-paste-overlay')
+    this.manualPasteField = document.getElementById('manual-paste-field')
+    this.manualPasteCancelBtn = document.getElementById('manual-paste-cancel')
+    this.manualPasteSubmitBtn = document.getElementById('manual-paste-submit')
+
     // Templates
     this.buttonTemplate = document.getElementById('action-button-template')
     this.statItemTemplate = document.getElementById('player-stat-item-template')
@@ -116,6 +121,7 @@ export class TextAdventureClient {
   async init() {
     // Locales are now hardcoded in i18n.js. Set the default.
     setLocale('zh-CN')
+    this.registerMenus()
 
     // Translate initial UI elements
     document.querySelectorAll('[data-lang-key]').forEach((element) => {
@@ -129,6 +135,26 @@ export class TextAdventureClient {
 
     this.pulseAnimation.startTime = performance.now()
     requestAnimationFrame(this.animatePulse.bind(this))
+  }
+
+  registerMenus() {
+    if (!window.$window) {
+      return
+    }
+
+    $window.registerMenus(
+      {
+        id: 'manual-input',
+        name: t('manualInputAction', 'Input'),
+        execute: this.handleManualInputAction.bind(this),
+      },
+      {
+        id: 'paste-debug',
+        name: t('pasteDebugAction', 'Paste'),
+
+        execute: this.handlePasteDebugAction.bind(this),
+      },
+    )
   }
 
   addEventListeners() {
@@ -224,23 +250,35 @@ export class TextAdventureClient {
   }
 
   async handlePasteDebugAction() {
-    if (!navigator.clipboard?.readText) {
-      alert('Clipboard API not available in this browser.')
+    let text = null
+    try {
+      if (!navigator.clipboard?.readText) {
+        throw new Error('Clipboard API not available')
+      }
+      text = await navigator.clipboard.readText()
+    } catch (err) {
+      console.warn('Clipboard access failed, showing manual input dialog.', err)
+      this.logEntry(
+        t(
+          'clipboardError',
+          'Clipboard API not available. Please paste manually.',
+        ),
+        'error',
+      )
+      text = await this.promptForManualPaste()
+    }
+
+    if (!text || text.trim().length === 0) {
+      // User cancelled the dialog or pasted empty content.
       return
     }
+
     try {
       this.setLoading(true)
-      const text = await navigator.clipboard.readText()
-      if (!text) {
-        this.logEntry('Clipboard is empty.', 'error')
-        return
-      }
       const responseData = JSON.parse(text)
-
-      // We pass the raw text as the second argument to be stored in history
       this.processAIResponse(responseData, text)
       this.logEntry(
-        'Successfully updated UI from clipboard data.',
+        'Successfully updated UI from pasted data.',
         'game-response',
       )
     } catch (error) {
@@ -273,15 +311,6 @@ export class TextAdventureClient {
     if (!button) {
       return
     }
-    // Check for our special manual input button first
-    if (!this.isLoading && button.dataset.action === 'manual-input') {
-      this.handleManualInputAction()
-      return
-    }
-    if (!this.isLoading && button.dataset.action === 'paste-debug') {
-      this.handlePasteDebugAction()
-      return
-    }
 
     // Find the action from the current menu level
     const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
@@ -291,6 +320,13 @@ export class TextAdventureClient {
     const action = currentMenu.actions[actionIndex]
 
     if (!action) return
+
+    if (action.isClientAction && typeof action.handler === 'function') {
+      if (!this.isLoading) {
+        action.handler()
+      }
+      return
+    }
 
     // If the action has a submenu, navigate into it
     if (action.actions && action.actions.length > 0) {
@@ -309,7 +345,7 @@ export class TextAdventureClient {
       this.setLoading(true)
       this.conversationHistory.push({ role: 'user', content: action.id })
       this.logEntry(
-        { title: action.text, text: action.description ?? '' },
+        { title: action.id, text: action.description ?? '' },
         'player-action',
       )
       await this.getNextStep()
@@ -363,6 +399,54 @@ export class TextAdventureClient {
                 name: {
                   type: 'string',
                 },
+                worldMap: {
+                  type: 'object',
+                  properties: {
+                    updated: {
+                      type: 'object',
+                      properties: {
+                        locations: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              id: {
+                                type: 'string',
+                              },
+                              text: {
+                                type: 'string',
+                              },
+                              description: {
+                                type: 'string',
+                              },
+                            },
+                            required: ['id', 'text', 'description'],
+                          },
+                        },
+                        connections: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              fromId: {
+                                type: 'string',
+                              },
+                              toId: {
+                                type: 'string',
+                              },
+                              distance: {
+                                type: 'string',
+                              },
+                            },
+                            required: ['fromId', 'toId', 'distance'],
+                          },
+                        },
+                      },
+                      required: ['locations', 'connections'],
+                    },
+                  },
+                  required: ['updated'],
+                },
                 scene: {
                   type: 'object',
                   properties: {
@@ -370,6 +454,29 @@ export class TextAdventureClient {
                       type: 'string',
                       description:
                         'The descriptive markdown text of the current game scene, telling the player what is happening.',
+                    },
+                    attachments: {
+                      type: 'object',
+                      properties: {
+                        updated: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              filename: {
+                                type: 'string',
+                              },
+                              content: {
+                                type: 'string',
+                              },
+                            },
+                            required: ['filename', 'content'],
+                          },
+                        },
+                      },
+                      required: ['updated'],
+                      description:
+                        'The data files, which contain the detailed data, appear in the current game scene.',
                     },
                     objectsAndCharacters: {
                       type: 'array',
@@ -415,7 +522,7 @@ export class TextAdventureClient {
                   required: ['markdownDescription', 'objectsAndCharacters'],
                 },
               },
-              required: ['name', 'scene'],
+              required: ['name', 'worldMap', 'scene'],
             },
 
             player: {
@@ -437,6 +544,28 @@ export class TextAdventureClient {
                       },
                     },
                     required: ['name', 'value'],
+                  },
+                },
+                actions: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: {
+                        type: 'string',
+                      },
+                      path: {
+                        type: 'array',
+                        items: {
+                          type: 'string',
+                        },
+                        description: 'The path of the action in the menu.',
+                      },
+                      description: {
+                        type: 'string',
+                      },
+                    },
+                    required: ['name', 'path', 'description'],
                   },
                 },
                 inventory: {
@@ -473,48 +602,14 @@ export class TextAdventureClient {
                     required: ['name', 'count', 'operations'],
                   },
                 },
-                location: {
-                  type: 'object',
-                  properties: {
-                    id: {
-                      type: 'string',
-                    },
-                    fixedId: {
-                      type: 'string',
-                    },
-                    name: {
-                      type: 'string',
-                    },
-                  },
-                  required: ['id', 'fixedId', 'name'],
+                locationId: {
+                  type: 'string',
                 },
               },
-              required: ['role', 'location', 'stats', 'inventory'],
-            },
-            actions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: {
-                    type: 'string',
-                  },
-                  path: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description: 'The path of the action in the menu.',
-                  },
-                  description: {
-                    type: 'string',
-                  },
-                },
-                required: ['id', 'path', 'description'],
-              },
+              required: ['role', 'locationId', 'stats', 'inventory', 'actions'],
             },
           },
-          required: ['game', 'player', 'actions'],
+          required: ['game', 'player'],
         },
       },
     }
@@ -528,9 +623,21 @@ export class TextAdventureClient {
       })
     }
 
-    if (responseData.player.location) {
-      this.updateMapState(responseData.player.location)
+    // --- NEW MAP LOGIC ---
+    let needsLayoutUpdate = false
+    if (responseData.game?.worldMap?.updated) {
+      needsLayoutUpdate = this.updateMapData(responseData.game.worldMap.updated)
     }
+
+    if (responseData.player?.locationId) {
+      this.currentLocationId = responseData.player.locationId
+    }
+
+    if (needsLayoutUpdate) {
+      this.locationPositions.clear() // Force layout recalculation
+    }
+    this.drawMinimap()
+    // --- END NEW MAP LOGIC ---
 
     if (responseData.player.stats) {
       this.playerStats = responseData.player.stats
@@ -543,7 +650,17 @@ export class TextAdventureClient {
       this.playerInventory = []
     }
     this.logEntry(responseData.game.scene.markdownDescription, 'game-response')
-    this.updateUI(responseData.game, responseData.actions)
+
+    if (
+      responseData.game.scene.attachments?.updated &&
+      responseData.game.scene.attachments.updated.length > 0
+    ) {
+      responseData.game.scene.attachments.updated.forEach((attachment) => {
+        this.logAttachment(attachment)
+      })
+    }
+
+    this.updateUI(responseData.game, responseData.player.actions)
   }
 
   async getNextStep() {
@@ -609,6 +726,10 @@ export class TextAdventureClient {
           node.description = action.description
           if (action.playerAction) {
             node.playerAction = true
+          }
+          if (action.isClientAction) {
+            node.isClientAction = true
+            node.handler = action.handler
           }
         }
 
@@ -702,6 +823,8 @@ export class TextAdventureClient {
     // Start with the flat list of global actions
     const allFlatActions = (actions || []).map((a) => ({
       ...a,
+      path: [...a.path, a.name],
+      id: a.name,
       playerAction: true,
     }))
 
@@ -858,29 +981,6 @@ export class TextAdventureClient {
         buttonsDiv.appendChild(buttonClone)
       })
     }
-    if (this.menuBreadcrumbs.length === 1) {
-      const manualInputButtonClone = this.buttonTemplate.content.cloneNode(true)
-      const manualInputButton = manualInputButtonClone.querySelector('button')
-      manualInputButton.textContent = t('manualInputAction', 'Input')
-      manualInputButton.classList.add('player-action')
-      manualInputButton.dataset.action = 'manual-input'
-      manualInputButton.dataset.tooltip = t(
-        'manualInputTooltip',
-        'Enter a custom action',
-      )
-      buttonsDiv.appendChild(manualInputButtonClone)
-
-      const pasteButtonClone = this.buttonTemplate.content.cloneNode(true)
-      const pasteButton = pasteButtonClone.querySelector('button')
-      pasteButton.textContent = t('pasteDebugAction', 'Paste')
-      // pasteButton.classList.add('player-action') // To be disabled on loading
-      pasteButton.dataset.action = 'paste-debug'
-      pasteButton.dataset.tooltip = t(
-        'pasteDebugTooltip',
-        'Paste debug data from clipboard to update UI',
-      )
-      buttonsDiv.appendChild(pasteButtonClone)
-    }
 
     groupDiv.appendChild(buttonsDiv)
     this.actionsEl.appendChild(groupDiv)
@@ -913,6 +1013,66 @@ export class TextAdventureClient {
         entry.scrollIntoView()
       }, 0)
     }
+  }
+
+  logAttachment(attachment) {
+    const { filename, content } = attachment
+    if (!content) return
+
+    const entry = document.createElement('div')
+    entry.className = 'timeline-entry game-response'
+
+    const title = document.createElement('div')
+    title.classList.add('timeline-entry-title')
+    title.textContent = t('attachmentFile', 'Attachment: {0}', filename)
+    entry.appendChild(title)
+
+    if (filename.toLowerCase().endsWith('.csv')) {
+      const table = document.createElement('table')
+      table.classList.add('attachment-table') // Add a class for styling
+      const lines = content.split('\n').filter((line) => line.trim() !== '')
+
+      if (lines.length > 0) {
+        // Header row
+        const thead = document.createElement('thead')
+        const headerRow = document.createElement('tr')
+        const headers = lines[0].split(',')
+        headers.forEach((headerText) => {
+          const th = document.createElement('th')
+          th.textContent = headerText.trim()
+          headerRow.appendChild(th)
+        })
+        thead.appendChild(headerRow)
+        table.appendChild(thead)
+
+        // Body rows
+        const tbody = document.createElement('tbody')
+        for (let i = 1; i < lines.length; i++) {
+          const row = document.createElement('tr')
+          const cells = lines[i].split(',')
+          cells.forEach((cellText) => {
+            const td = document.createElement('td')
+            td.textContent = cellText.trim()
+            row.appendChild(td)
+          })
+          tbody.appendChild(row)
+        }
+        table.appendChild(tbody)
+      }
+      entry.appendChild(table)
+    } else {
+      const pre = document.createElement('pre')
+      const code = document.createElement('code')
+      code.textContent = content
+      pre.appendChild(code)
+      entry.appendChild(pre)
+    }
+
+    this.logEl.appendChild(entry)
+    // Make sure it's scrolled into view
+    setTimeout(() => {
+      entry.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }, 100)
   }
 
   setLoading(isLoading) {
@@ -1108,6 +1268,33 @@ export class TextAdventureClient {
     })
   }
 
+  async promptForManualPaste() {
+    return new Promise((resolve) => {
+      this.manualPasteOverlay.classList.remove('hidden')
+      this.manualPasteField.value = ''
+      this.manualPasteField.focus()
+
+      const cleanup = () => {
+        this.manualPasteOverlay.classList.add('hidden')
+        this.manualPasteSubmitBtn.removeEventListener('click', submitHandler)
+        this.manualPasteCancelBtn.removeEventListener('click', cancelHandler)
+      }
+
+      const submitHandler = () => {
+        cleanup()
+        resolve(this.manualPasteField.value)
+      }
+
+      const cancelHandler = () => {
+        cleanup()
+        resolve(null)
+      }
+
+      this.manualPasteSubmitBtn.addEventListener('click', submitHandler)
+      this.manualPasteCancelBtn.addEventListener('click', cancelHandler)
+    })
+  }
+
   renderPlayerStats() {
     if (!this.playerStatsOverlay) return
     const statsList = this.playerStatsOverlay.querySelector('.stats-list')
@@ -1207,7 +1394,10 @@ export class TextAdventureClient {
       menuItem.addEventListener('click', (e) => {
         e.stopPropagation()
         this.closeContextMenu()
-        this.performItemAction(operation.text + ' ' + item.name) // Use the operation text directly
+        this.performItemAction(
+          operation.text + ' ' + item.name,
+          operation.description ?? '',
+        ) // Use the operation text directly
       })
       menu.appendChild(menuItem)
     })
@@ -1235,67 +1425,83 @@ export class TextAdventureClient {
     menu.style.top = `${y}px`
   }
 
-  async performItemAction(actionText) {
+  async performItemAction(actionText, description) {
     if (this.isLoading) return
 
     this.setLoading(true)
     this.conversationHistory.push({ role: 'user', content: actionText })
-    this.logEntry(actionText, 'player-action')
+    this.logEntry(
+      { title: actionText, text: description ?? '' },
+      'player-action',
+    )
     await this.getNextStep()
   }
 
   // --- Minimap Methods ---
-  updateMapState(location) {
-    if (!location?.fixedId) {
-      return
-    }
-    const newLocationId = location.fixedId
-    const newLocationName = location.name
-    let needsLayoutUpdate = false
+  updateMapData(updatedMapData) {
+    let needsStructuralUpdate = false
 
-    // Add new node if it doesn't exist
-    if (newLocationId && !this.mapData.nodes.has(newLocationId)) {
-      this.mapData.nodes.set(newLocationId, {
-        id: newLocationId,
-        name: newLocationName,
-        neighbors: [], // Initialize neighbors
+    // Update locations (nodes)
+    if (updatedMapData.locations) {
+      updatedMapData.locations.forEach((loc) => {
+        if (!this.mapData.nodes.has(loc.id)) {
+          this.mapData.nodes.set(loc.id, {
+            id: loc.id,
+            name: loc.text, // Use text as name
+            description: loc.description,
+            neighbors: [],
+          })
+          needsStructuralUpdate = true
+        } else {
+          // Update existing node data if needed
+          const existingNode = this.mapData.nodes.get(loc.id)
+          if (
+            existingNode.name !== loc.text ||
+            existingNode.description !== loc.description
+          ) {
+            existingNode.name = loc.text
+            existingNode.description = loc.description
+          }
+        }
       })
-      needsLayoutUpdate = true
-    } else {
-      this.mapData.nodes.get(newLocationId).name = newLocationName
     }
 
-    const oldLocationId = this.currentLocationId
-    this.currentLocationId = newLocationId
-
-    // Add new link if we moved
-    if (oldLocationId && oldLocationId !== this.currentLocationId) {
-      const linkIds = [oldLocationId, this.currentLocationId].sort()
-      const linkKey = linkIds.join('--')
-      if (!this.mapData.links.has(linkKey)) {
-        this.mapData.links.add(linkKey)
-        needsLayoutUpdate = true
-      }
+    // Update connections (links)
+    if (updatedMapData.connections) {
+      updatedMapData.connections.forEach((conn) => {
+        const linkIds = [conn.fromId, conn.toId].sort()
+        const linkKey = linkIds.join('--')
+        if (!this.mapData.links.has(linkKey)) {
+          this.mapData.links.add(linkKey)
+          needsStructuralUpdate = true
+        }
+      })
     }
 
-    // If there was a structural change, rebuild all neighbor lists and layout
-    if (needsLayoutUpdate) {
+    // If there was a structural change, rebuild all neighbor lists
+    if (needsStructuralUpdate) {
+      // Reset all neighbors first
       for (const node of this.mapData.nodes.values()) {
         node.neighbors = []
       }
+      // Rebuild from links
       for (const linkKey of this.mapData.links) {
         const [id1, id2] = linkKey.split('--')
         const node1 = this.mapData.nodes.get(id1)
         const node2 = this.mapData.nodes.get(id2)
         if (node1 && node2) {
-          node1.neighbors.push(node2)
-          node2.neighbors.push(node1)
+          // Check to avoid duplicates if logic is run multiple times
+          if (!node1.neighbors.find((n) => n.id === node2.id)) {
+            node1.neighbors.push(node2)
+          }
+          if (!node2.neighbors.find((n) => n.id === node1.id)) {
+            node2.neighbors.push(node1)
+          }
         }
       }
-      this.locationPositions.clear()
     }
 
-    this.drawMinimap()
+    return needsStructuralUpdate
   }
 
   animatePulse(timestamp) {

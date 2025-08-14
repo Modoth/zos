@@ -458,15 +458,17 @@ class ExternalAppOpener {
       const [context, jsContent] = generateContext(
         {
           $ai: {
-            chat: async (prompt) => {
+            chat: async (prompt, shareClient) => {
               if (!view.aiClient) {
                 view.aiClient = true
-                const aiClient = await this.shell.createAIClient(view.wid)
+                const aiClient = await this.shell.createAIClient(
+                  shareClient ? undefined : view.wid,
+                )
                 await aiClient.init?.()
                 view.aiClient = aiClient
               }
               const res = await view.aiClient.chat(prompt)
-              if(prompt.stream){
+              if (prompt.stream) {
                 return res.data
               }
               let dataSb = []

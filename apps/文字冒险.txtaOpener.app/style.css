@@ -735,3 +735,23 @@ h3 {
   border-radius: 50%;
   opacity: 0.2;
 }
+
+.timeline-entry .attachment-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1em;
+  font-size: 0.9em;
+}
+
+.timeline-entry .attachment-table th,
+.timeline-entry .attachment-table td {
+  border: 1px solid var(--tft-border-light);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.timeline-entry .attachment-table th {
+  background-color: rgba(0, 0, 0, 0.2);
+  color: var(--tft-gold);
+  font-weight: bold;
+}

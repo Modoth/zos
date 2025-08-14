@@ -60,3 +60,11 @@ Complete the i18n implementation of zh for the interface.
 
 fix the badge of the buttons to
 For non-directory buttons: The status changes to false after the user hovers over the button to view its tooltip or  clicks it
+
+use worldMap.updated from the server to update the minimap, use player.locationId to set the currentLocation in the minimap
+
+1.move the paste-debug and manual-input buttons to the integrated menu use registerMenus
+2. if scene.attachments is not empty, log those files in the logEl element as pre code on default, if is a csv file, log it as a table
+
+
+in the handlePasteDebugAction function, if navigator.clipboard.readText() failed, then popup a textarea for user to manual input the data, add i18n support to this popup
