@@ -42,6 +42,9 @@ export default class FriendAIClient {
           })
         }
         window.test = (code) => this.executeRemote(code)
+        s.on('disconnect', () => {
+          this.initTask = undefined
+        })
         s.on('message', (msg) => {
           if (!msg?.id) {
             return
