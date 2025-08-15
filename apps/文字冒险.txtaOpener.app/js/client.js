@@ -297,13 +297,13 @@ export class TextAdventureClient {
     this.logEntry(t('generatingOfflineEngine'), 'game-response')
 
     try {
-      const engineScript = await this.generateAndValidateEngine(
+      const gameScript = await this.generateAndValidateEngine(
         this.saveState.gameDescription,
       )
 
-      if (engineScript) {
+      if (gameScript) {
         this.saveState.mode = 'offline'
-        this.saveState.engineScript = engineScript
+        this.saveState.gameScript = gameScript
         this.saveState.engineState = null // Start with a fresh engine state
         await this.saveGameFile()
         window.location.reload()
@@ -322,7 +322,7 @@ export class TextAdventureClient {
     const onlineEngine = new OnlineGameEngine(this, {})
     const schema = onlineEngine.getResponseFormat().json_schema.schema
     const schemaString = JSON.stringify(schema, null, 2)
-    const prompt = t('generatePrompt', '', schemaString, gameDescription)
+    const prompt = t('generatePrompt', '', gameDescription, schemaString)
 
     const response = await $ai.chat(
       {
@@ -341,11 +341,11 @@ export class TextAdventureClient {
                 storyline: {
                   type: 'string',
                 },
-                engineScript: {
+                gameScript: {
                   type: 'string',
                 },
               },
-              required: ['gameMechanics', 'storyline', 'engineScript'],
+              required: ['gameMechanics', 'storyline', 'gameScript'],
             },
           },
         },
@@ -355,7 +355,7 @@ export class TextAdventureClient {
 
     // Basic validation
     try {
-      const script = JSON.parse(response).engineScript
+      const script = JSON.parse(response).gameScript
       const EngineClass = new Function(
         `${script};\n return OfflineGameEngine;`,
       )()
@@ -487,7 +487,7 @@ export class TextAdventureClient {
     if (!action) return
 
     if (action.actions && action.actions.length > 0) {
-      this.menuBreadcrumbs.push({ text: action.text, actions: action.actions })
+      this.menuBreadcrumbs.push({ name: action.name, actions: action.actions })
       this.renderCurrentMenu()
       return
     }
@@ -499,7 +499,7 @@ export class TextAdventureClient {
       button.classList.remove('has-unread')
       this.readActions.add(action.id)
       this.logEntry(
-        { title: action.id, text: action.description ?? '' },
+        { title: action.idDesc, text: action.description ?? '' },
         'player-action',
       )
       await this.gameEngine.takeAction(action.id, action.idDesc)
@@ -550,11 +550,11 @@ export class TextAdventureClient {
 
       for (let i = 0; i < action.path.length; i++) {
         const pathPart = action.path[i]
-        let node = currentLevel.find((n) => n.text === pathPart)
+        let node = currentLevel.find((n) => n.name === pathPart)
 
         if (!node) {
           node = {
-            text: pathPart,
+            name: pathPart,
             actions: [],
             description: '',
           }
@@ -563,6 +563,7 @@ export class TextAdventureClient {
 
         if (i === action.path.length - 1) {
           node.id = action.id
+          node.idDesc = action.idDesc
           node.description = action.description
           if (action.playerAction) {
             node.playerAction = true
@@ -657,7 +658,7 @@ export class TextAdventureClient {
       }
     }
 
-    const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
+    const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.name)
     const allFlatActions = (actions || []).map((a) => ({
       ...a,
       path: [...a.path, a.name],
@@ -675,8 +676,9 @@ export class TextAdventureClient {
         obj.actions.forEach((action) => {
           allFlatActions.push({
             id: action.id,
-            path: [...obj.path, obj.name, action.text],
-            idDesc: `${action.text} ${obj.name}`,
+            name: action.name,
+            path: [...obj.path, obj.name, action.name],
+            idDesc: `${action.name} ${obj.name}`,
             description: action.description || '',
             playerAction: true,
           })
@@ -712,20 +714,20 @@ export class TextAdventureClient {
     this.readActions = newReadActions
 
     const newBreadcrumbs = [
-      { text: t('actionsTitle', 'Actions'), actions: this.actionTree },
+      { name: t('actionsTitle', 'Actions'), actions: this.actionTree },
     ]
     let currentLevelActions = this.actionTree
 
     for (const pathPart of oldPath) {
       const nextNode = currentLevelActions.find(
         (action) =>
-          action.text === pathPart &&
+          action.name === pathPart &&
           action.actions &&
           action.actions.length > 0,
       )
 
       if (nextNode) {
-        newBreadcrumbs.push({ text: nextNode.text, actions: nextNode.actions })
+        newBreadcrumbs.push({ name: nextNode.name, actions: nextNode.actions })
         currentLevelActions = nextNode.actions
       } else {
         break
@@ -752,7 +754,7 @@ export class TextAdventureClient {
 
       const link = document.createElement('a')
       link.className = 'breadcrumb-link'
-      link.textContent = crumb.text
+      link.textContent = crumb.name
       link.dataset.level = index
       itemSpan.appendChild(link)
 
@@ -787,7 +789,7 @@ export class TextAdventureClient {
         action.hasUnread = hasUnreadStatus(action)
         const buttonClone = this.buttonTemplate.content.cloneNode(true)
         const button = buttonClone.querySelector('button')
-        let buttonText = action.text
+        let buttonText = action.name
 
         if (action.actions && action.actions.length > 0) {
           buttonText += '...'
@@ -1214,7 +1216,7 @@ export class TextAdventureClient {
     operations.forEach((operation) => {
       const menuItem = document.createElement('div')
       menuItem.className = 'context-menu-item'
-      menuItem.textContent = operation.text
+      menuItem.textContent = operation.name
       if (operation.description) {
         menuItem.title = operation.description
       }
@@ -1223,7 +1225,7 @@ export class TextAdventureClient {
         this.closeContextMenu()
         this.performItemAction(
           operation.id,
-          operation.text + ' ' + item.name,
+          operation.name + ' ' + item.name,
           operation.description ?? '',
         )
       })
@@ -1270,7 +1272,7 @@ export class TextAdventureClient {
         if (!this.mapData.nodes.has(loc.id)) {
           this.mapData.nodes.set(loc.id, {
             id: loc.id,
-            name: loc.text,
+            name: loc.name,
             description: loc.description,
             neighbors: [],
           })
@@ -1278,10 +1280,10 @@ export class TextAdventureClient {
         } else {
           const existingNode = this.mapData.nodes.get(loc.id)
           if (
-            existingNode.name !== loc.text ||
+            existingNode.name !== loc.name ||
             existingNode.description !== loc.description
           ) {
-            existingNode.name = loc.text
+            existingNode.name = loc.name
             existingNode.description = loc.description
           }
         }

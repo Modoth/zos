@@ -44,9 +44,12 @@ let locales = {
     engineValidationFailed: '生成的引擎脚本无效。',
     regenerateButton: '重新生成',
     playOnlineButton: '在线游玩',
-    generatePrompt: `基于下文描述的游戏描述生成一个游戏引擎
-首先根据游戏描述，创造性地设计一个完整、丰富的文字冒险游戏，然后正确设计引擎架构并实现该游戏
-生成的引擎具备如下接口:
+    generatePrompt: `将如下游戏描述:
+\`\`\`txt
+{0}
+\`\`\`
+创造性地扩展成一个完整、丰富的文字冒险游戏，然后使用一个完整的JS文件实现此游戏。
+此游戏通过如下接口集成至系统界面:
 \`\`\`javascript
 class OfflineGameEngine {
     constructor(initialState) {
@@ -87,14 +90,8 @@ class OfflineGameEngine {
     }
 }
 \`\`\`
-
-\`getCurrentState()\` 与 \`processAction()\` 方法的返回值符合如下JSON schema:
+其中\`getCurrentState()\` 与 \`processAction()\` 方法的返回值符合如下JSON schema:
 \`\`\`json
-{0}
-\`\`\`
-
-游戏描述如下:
-\`\`\`txt
 {1}
 \`\`\`
 `,

@@ -8,13 +8,13 @@ export class OfflineGameEngine extends GameEngine {
   }
 
   async initialize() {
-    if (!this.saveState.engineScript) {
+    if (!this.saveState.gameScript) {
       throw new Error('Offline mode selected but no engine script found.')
     }
 
     try {
       const EngineClass = new Function(
-        `return ${this.saveState.engineScript}`,
+        `return ${this.saveState.gameScript}`,
       )()
       this.engineInstance = new EngineClass(this.saveState.engineState || null)
     } catch (e) {

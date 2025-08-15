@@ -184,14 +184,14 @@ export class OnlineGameEngine extends GameEngine {
                               id: {
                                 type: 'string',
                               },
-                              text: {
+                              name: {
                                 type: 'string',
                               },
                               description: {
                                 type: 'string',
                               },
                             },
-                            required: ['id', 'text', 'description'],
+                            required: ['id', 'name', 'description'],
                           },
                         },
                         connections: {
@@ -276,14 +276,14 @@ export class OnlineGameEngine extends GameEngine {
                                 id: {
                                   type: 'string',
                                 },
-                                text: {
+                                name: {
                                   type: 'string',
                                 },
                                 description: {
                                   type: 'string',
                                 },
                               },
-                              required: ['text', 'id', 'description'],
+                              required: ['name', 'id', 'description'],
                             },
                             description:
                               'actions that can take on this object/character.',
@@ -366,7 +366,7 @@ export class OnlineGameEngine extends GameEngine {
                         items: {
                           type: 'object',
                           properties: {
-                            text: {
+                            name: {
                               type: 'string',
                             },
                             description: {
@@ -376,7 +376,7 @@ export class OnlineGameEngine extends GameEngine {
                               type: 'string',
                             },
                           },
-                          required: ['id', 'text', 'description'],
+                          required: ['id', 'name', 'description'],
                         },
                         description: 'operations that can use on this item.',
                       },
