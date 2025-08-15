@@ -376,7 +376,6 @@ export class TextAdventureClient {
   }
 
   async handleNewGame() {
-    if (this.isLoading) return
     // Create a new save state with only the description to trigger mode selection on reload
     const newSaveState = {
       gameDescription: this.saveState.gameDescription,
