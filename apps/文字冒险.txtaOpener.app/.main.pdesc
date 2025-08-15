@@ -68,3 +68,16 @@ use worldMap.updated from the server to update the minimap, use player.locationI
 
 
 in the handlePasteDebugAction function, if navigator.clipboard.readText() failed, then popup a textarea for user to manual input the data, add i18n support to this popup
+
+add a hover description popup to the player stats items if they have any
+
+add a fold/unfold function to the attachment file content, default to fold, and when fold, give a max height of 10em
+
+add save state function to this game:
+1. update the file format of $file.read/$file.write to a json object, when load the file, try parse it as a json object, get gameDescription from this object, if failed create a empty object, and use the whole file content as gameDescription; 2. when edit the gameDescription, save it in the gameDescription property
+
+2. add two menu, new game and save game through $window.registerMenus if $file.write is avaliable, 
+when click new game, remove everything but keep the gameDescription then save the file then reload the window
+when click savegame, if lastSuccessAIResponse is empty then do nothing. else send a request to chat server with this.summaryPrompt and this.summarySchema to get the gameSummary, then save the gameDescription, gameSummary, and lastSuccessAIResponse into the file
+
+3. when game start and file loaded, if lastSuccessAIResponse exists, use this data to update the ui, and when the first time send request to the chat, attach the gameSummary to the prompt

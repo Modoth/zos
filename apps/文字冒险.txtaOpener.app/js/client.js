@@ -65,7 +65,28 @@ export class TextAdventureClient {
     this.buttonTemplate = document.getElementById('action-button-template')
     this.statItemTemplate = document.getElementById('player-stat-item-template')
 
+    //
+    this.summaryPrompt = t('summaryPrompt')
+    this.summarySchema = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'response_format',
+        strict: 'true',
+        schema: {
+          type: 'object',
+          properties: {
+            summary: {
+              type: 'string',
+            },
+          },
+        },
+      },
+    }
+
     // State
+    this.gameDescription = ''
+    this.gameSummary = null
+    this.lastSuccessAIResponse = null
     this.conversationHistory = []
     this.isLoading = false
     this.actionTree = []
@@ -142,7 +163,7 @@ export class TextAdventureClient {
       return
     }
 
-    $window.registerMenus(
+    const menus = [
       {
         id: 'manual-input',
         name: t('manualInputAction', 'Input'),
@@ -151,10 +172,26 @@ export class TextAdventureClient {
       {
         id: 'paste-debug',
         name: t('pasteDebugAction', 'Paste'),
-
         execute: this.handlePasteDebugAction.bind(this),
       },
-    )
+    ]
+
+    if (typeof $file !== 'undefined' && $file.write) {
+      menus.push(
+        {
+          id: 'new-game',
+          name: t('newGame', 'New Game'),
+          execute: this.handleNewGame.bind(this),
+        },
+        {
+          id: 'save-game',
+          name: t('saveGame', 'Save Game'),
+          execute: this.handleSaveGame.bind(this),
+        },
+      )
+    }
+
+    $window.registerMenus(...menus)
   }
 
   addEventListeners() {
@@ -181,7 +218,7 @@ export class TextAdventureClient {
 
   async startGame() {
     this.setLoading(true)
-    let gameDescription = ''
+    let saveState = {}
     let fileName = ''
 
     // Try to load game description from file
@@ -189,33 +226,46 @@ export class TextAdventureClient {
       try {
         const buffer = await $file.read()
         if (buffer && buffer.byteLength > 0) {
-          gameDescription = new TextDecoder().decode(buffer).trim()
+          const fileContent = new TextDecoder().decode(buffer).trim()
+          if (fileContent) {
+            try {
+              saveState = JSON.parse(fileContent)
+              this.gameDescription = saveState.gameDescription || fileContent
+              this.gameSummary = saveState.gameSummary
+              this.lastSuccessAIResponse = saveState.lastSuccessAIResponse
+            } catch (e) {
+              // Not a JSON file, treat as old format
+              this.gameDescription = fileContent
+              saveState = { gameDescription: fileContent }
+            }
+          }
         }
         const filePath = await $file.path()
         this.fileName = filePath.split('/').pop().split('.')[0]
-        if (!gameDescription) {
-          gameDescription = this.fileName
-        }
       } catch (e) {
         console.warn('Could not read game file.', e)
       }
-    } else {
+    }
+
+    if (!this.fileName) {
       this.fileName = t('libraryName')
     }
+
     this.topHeaderTitle.innerText = this.fileName
-    this.layoutSeed = stringToSeed(fileName || 'default-adventure')
+    this.layoutSeed = stringToSeed(this.fileName || 'default-adventure')
 
     // Use default if file is empty
-    if (!gameDescription.trim()) {
-      gameDescription = t(
+    if (!this.gameDescription.trim()) {
+      this.gameDescription = t(
         DEFAULT_GAME_DESCRIPTION_KEY,
         'Default game description.',
       )
     }
 
-    gameDescription = t('gameDescriptionPrefix') + gameDescription
+    this.resizeMinimap()
+    this.renderPlayerStats()
 
-    // Prepare conversation for LLM
+    // Build base conversation history
     this.conversationHistory = [
       {
         role: 'system',
@@ -224,16 +274,116 @@ export class TextAdventureClient {
           'You are a text adventure game master...',
         ),
       },
-      {
-        role: 'user',
-        content: gameDescription,
-      },
     ]
 
-    this.logEntry(gameDescription, 'game-response')
-    this.resizeMinimap()
-    this.renderPlayerStats()
-    await this.getNextStep()
+    if (this.lastSuccessAIResponse) {
+      // If save state exists, load it
+      try {
+        const responseData = JSON.parse(this.lastSuccessAIResponse)
+        this.processAIResponse(responseData, this.lastSuccessAIResponse)
+        const gameStartContent =
+          t('resumeGame') +
+          t('gameDescriptionPrefix') +
+          this.gameDescription +
+          '\n' +
+          t(
+            'gameSummaryContext',
+            'This is a summary of the story so far:\n{0}',
+            this.gameSummary,
+          ) +
+          '\n' +
+          t(
+            'lastSuccessAIResponse',
+            'The following is the last game stats:\n{0}',
+            this.lastSuccessAIResponse,
+          )
+        this.conversationHistory.push({
+          role: 'user',
+          content: gameStartContent,
+        })
+        this.logEntry(t('resumingGame'), 'game-response')
+        await this.getNextStep()
+      } catch (error) {
+        console.error('Error parsing saved AI response:', error)
+        this.logEntry(`Load Error: ${error.message}`, 'error')
+        this.lastSuccessAIResponse = null
+        this.gameSummary = null
+        // Re-run with cleared state
+        await this.startGame()
+        return
+      } finally {
+        this.setLoading(false)
+      }
+    } else {
+      this.logEntry(t('gameStart'), 'game-response')
+      // No save state, start a new game from description
+      const gameStartContent = t('gameDescriptionPrefix') + this.gameDescription
+      this.conversationHistory.push({
+        role: 'user',
+        content: gameStartContent,
+      })
+      await this.getNextStep()
+    }
+  }
+
+  async handleNewGame() {
+    if (this.isLoading) return
+    this.gameSummary = null
+    this.lastSuccessAIResponse = null
+    await this.saveGameFile()
+    window.location.reload()
+  }
+
+  async handleSaveGame() {
+    if (this.isLoading) return
+    if (!this.lastSuccessAIResponse) {
+      console.log('Nothing to save.')
+      return
+    }
+
+    this.setLoading(true)
+    try {
+      const summaryMessages = [
+        ...this.conversationHistory,
+        { role: 'user', content: this.summaryPrompt },
+      ]
+      const summaryResponse = await $ai.chat({
+        messages: summaryMessages,
+        response_format: this.summarySchema,
+      })
+      const summaryData = JSON.parse(summaryResponse)
+      if (summaryData.summary) {
+        this.gameSummary = summaryData.summary
+      }
+
+      await this.saveGameFile()
+      this.logEntry(t('gameSaved', 'Game saved successfully.'), 'game-response')
+    } catch (e) {
+      console.error('Failed to save game:', e)
+      this.logEntry(`Save Error: ${e.message}`, 'error')
+    } finally {
+      this.setLoading(false)
+    }
+  }
+
+  async saveGameFile() {
+    if (typeof $file === 'undefined' || !$file.write) {
+      return
+    }
+
+    const saveState = {
+      gameDescription: this.gameDescription,
+      gameSummary: this.gameSummary,
+      lastSuccessAIResponse: this.lastSuccessAIResponse,
+    }
+
+    try {
+      const jsonString = JSON.stringify(saveState, null, 2) // pretty print
+      await $file.write(new TextEncoder().encode(jsonString).buffer)
+    } catch (e) {
+      console.error('Failed to save game state', e)
+      this.logEntry(`Save Error: ${e.message}`, 'error')
+    }
   }
 
   async handleManualInputAction() {
@@ -476,7 +626,7 @@ export class TextAdventureClient {
                       },
                       required: ['updated'],
                       description:
-                        'The data files, which contain the detailed data, appear in the current game scene.',
+                        'The data files that contain the detail data in the current game scene.',
                     },
                     objectsAndCharacters: {
                       type: 'array',
@@ -542,8 +692,11 @@ export class TextAdventureClient {
                       value: {
                         type: 'string',
                       },
+                      description: {
+                        type: 'string',
+                      },
                     },
-                    required: ['name', 'value'],
+                    required: ['name', 'value', 'description'],
                   },
                 },
                 actions: {
@@ -689,7 +842,7 @@ export class TextAdventureClient {
         this.logEntry(errorText, 'error')
         await tryChat()
       }
-
+      this.lastSuccessAIResponse = response
       this.processAIResponse(responseData, response)
     } catch (error) {
       console.error('Error during AI chat:', error)
@@ -1020,59 +1173,78 @@ export class TextAdventureClient {
     if (!content) return
 
     const entry = document.createElement('div')
-    entry.className = 'timeline-entry game-response'
+    entry.className = 'timeline-entry game-response attachment-container'
 
-    const title = document.createElement('div')
-    title.classList.add('timeline-entry-title')
-    title.textContent = t('attachmentFile', 'Attachment: {0}', filename)
-    entry.appendChild(title)
+    const header = document.createElement('div')
+    header.classList.add('timeline-entry-title', 'attachment-header')
+    header.textContent = t('attachmentFile', 'Attachment: {0}', filename)
+    entry.appendChild(header)
 
-    if (filename.toLowerCase().endsWith('.csv')) {
-      const table = document.createElement('table')
-      table.classList.add('attachment-table') // Add a class for styling
-      const lines = content.split('\n').filter((line) => line.trim() !== '')
+    const contentWrapper = document.createElement('div')
+    contentWrapper.className = 'attachment-content-wrapper'
 
-      if (lines.length > 0) {
-        // Header row
-        const thead = document.createElement('thead')
-        const headerRow = document.createElement('tr')
-        const headers = lines[0].split(',')
-        headers.forEach((headerText) => {
-          const th = document.createElement('th')
-          th.textContent = headerText.trim()
-          headerRow.appendChild(th)
-        })
-        thead.appendChild(headerRow)
-        table.appendChild(thead)
+    const fileExt = filename.split('.').pop().toLowerCase()
 
-        // Body rows
-        const tbody = document.createElement('tbody')
-        for (let i = 1; i < lines.length; i++) {
-          const row = document.createElement('tr')
-          const cells = lines[i].split(',')
-          cells.forEach((cellText) => {
-            const td = document.createElement('td')
-            td.textContent = cellText.trim()
-            row.appendChild(td)
+    let contentElement
+
+    switch (fileExt) {
+      case 'csv': {
+        const table = document.createElement('table')
+        table.classList.add('attachment-table')
+        const lines = content.split('\n').filter((line) => line.trim() !== '')
+
+        if (lines.length > 0) {
+          const thead = document.createElement('thead')
+          const headerRow = document.createElement('tr')
+          const headers = lines[0].split(',')
+          headers.forEach((headerText) => {
+            const th = document.createElement('th')
+            th.textContent = headerText.trim()
+            headerRow.appendChild(th)
           })
-          tbody.appendChild(row)
+          thead.appendChild(headerRow)
+          table.appendChild(thead)
+
+          const tbody = document.createElement('tbody')
+          for (let i = 1; i < lines.length; i++) {
+            const row = document.createElement('tr')
+            const cells = lines[i].split(',')
+            cells.forEach((cellText) => {
+              const td = document.createElement('td')
+              td.textContent = cellText.trim()
+              row.appendChild(td)
+            })
+            tbody.appendChild(row)
+          }
+          table.appendChild(tbody)
         }
-        table.appendChild(tbody)
+        contentElement = table
+        break
       }
-      entry.appendChild(table)
-    } else {
-      const pre = document.createElement('pre')
-      const code = document.createElement('code')
-      code.textContent = content
-      pre.appendChild(code)
-      entry.appendChild(pre)
+      case 'md':
+      case 'markdown': {
+        const div = document.createElement('div')
+        div.innerHTML = marked.parse(content)
+        contentElement = div
+        break
+      }
+      default: {
+        const pre = document.createElement('pre')
+        const code = document.createElement('code')
+        code.textContent = content
+        pre.appendChild(code)
+        contentElement = pre
+      }
     }
 
+    contentWrapper.appendChild(contentElement)
+    entry.appendChild(contentWrapper)
+
+    header.addEventListener('click', () => {
+      entry.classList.toggle('unfolded')
+    })
+
     this.logEl.appendChild(entry)
-    // Make sure it's scrolled into view
-    setTimeout(() => {
-      entry.scrollIntoView({ behavior: 'smooth', block: 'end' })
-    }, 100)
   }
 
   setLoading(isLoading) {
@@ -1182,23 +1354,8 @@ export class TextAdventureClient {
 
   async showDescriptionEditor(event) {
     event.stopPropagation()
-    let originalDescription = ''
-    if (typeof $file !== 'undefined' && $file.read) {
-      try {
-        const buffer = await $file.read()
-        if (buffer && buffer.byteLength > 0) {
-          originalDescription = new TextDecoder().decode(buffer)
-        }
-      } catch (e) {
-        console.warn('Could not read description file.', e)
-        originalDescription = t(
-          DEFAULT_GAME_DESCRIPTION_KEY,
-          'Default game description.',
-        )
-      }
-    }
 
-    this.descriptionEditorField.value = originalDescription
+    this.descriptionEditorField.value = this.gameDescription
     this.descriptionEditorOverlay.classList.remove('hidden')
     this.descriptionEditorField.focus()
 
@@ -1209,17 +1366,8 @@ export class TextAdventureClient {
     }
 
     const applyHandler = async () => {
-      const newDescription = this.descriptionEditorField.value
-
-      if (typeof $file !== 'undefined' && $file.write) {
-        try {
-          await $file.write(new TextEncoder().encode(newDescription).buffer)
-        } catch (e) {
-          console.error('Failed to save description', e)
-        }
-      }
-
-      // Restart game by reloading the page
+      this.gameDescription = this.descriptionEditorField.value
+      await this.saveGameFile()
       window.location.reload()
     }
 
@@ -1322,6 +1470,21 @@ export class TextAdventureClient {
       const statItem = statItemClone.querySelector('.player-stat-item')
       statItem.querySelector('.stat-name').textContent = stat.name
       statItem.querySelector('.stat-value').textContent = stat.value
+
+      if (stat.description && stat.description.trim()) {
+        statItem.dataset.tooltip = stat.description
+        statItem.addEventListener('mouseover', (event) => {
+          const target = event.currentTarget
+          const tooltipText = target.dataset.tooltip
+          if (tooltipText && tooltipText.trim()) {
+            this.showTooltip(target, tooltipText)
+          }
+        })
+        statItem.addEventListener('mouseout', () => {
+          this.hideTooltip()
+        })
+      }
+
       statsList.appendChild(statItemClone)
     })
     ;[...inventory, ...sceneObjects].forEach((item) => {

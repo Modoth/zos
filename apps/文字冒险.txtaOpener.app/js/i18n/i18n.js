@@ -1,6 +1,11 @@
 let locales = {
   'zh-CN': {
-    libraryName: '魔法书屋',
+    gameStart: '游戏加载中...',
+    resumingGame: '游戏恢复中...',
+    resumeGame: '根据下文描述的游戏内容、游戏进度以及上次游戏状态继续玩游戏\n',
+
+    summaryPrompt: '归纳当前游戏进度和状态以供日后继续游戏',
+    libraryName: '文字冒险',
     libraryAdventureTitle: '文字冒险',
     gameLogTitle: '冒险日志',
     actionsTitle: '菜单',
@@ -8,7 +13,7 @@ let locales = {
     gameResponse: '游戏: {0}',
     systemPrompt: '你是一个文字冒险游戏的主持人...',
     gameDescriptionPrefix:
-      '重新开始一个文字游戏, 所有界面与游戏内容都使用中文。',
+      '\n这是一个文字游戏, 所有界面与游戏内容都使用中文。游戏内容如下:\n',
     defaultGameDescription:
       '你是一名勇敢的冒险者，站在一个古老地牢的入口。空气中弥漫着尘土和被遗忘的秘密的味道。火把在你手中摇曳，在潮湿的石墙上投下舞动的阴影。你的任务是探索深处，揭开它的谜团，并带着财富和荣耀归来。',
     manualInputAction: '输入',
@@ -27,6 +32,11 @@ let locales = {
     useItemAction: '使用',
     dropItemAction: '丢弃',
     attachmentFile: '附件: {0}',
+    newGame: '新游戏',
+    saveGame: '保存',
+    gameSaved: '游戏已成功保存。',
+    gameSummaryContext: '\n这是到目前为止的故事摘要：\n{0}',
+    lastSuccessAIResponse: '\n余下全文为上一次的游戏状态：\n{0}',
   },
 }
 let currentLocale = 'zh-CN'
