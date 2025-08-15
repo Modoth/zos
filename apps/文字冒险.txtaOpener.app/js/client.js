@@ -1,8 +1,9 @@
 import { t, setLocale } from './i18n/i18n.js'
 import { marked } from '/static/thirds/marked.js'
+import { OnlineGameEngine } from './online_game_engine.js'
+import { OfflineGameEngine } from './offline_game_engine.js'
 
 const DEFAULT_GAME_DESCRIPTION_KEY = 'defaultGameDescription'
-const SYSTEM_PROMPT_KEY = 'systemPrompt'
 
 function stringToSeed(str) {
   let hash = 0
@@ -26,6 +27,10 @@ function seededRandom(seed) {
 export class TextAdventureClient {
   constructor(root) {
     this.root = root
+    // Game Engine
+    this.gameEngine = null
+    this.saveState = {}
+
     // DOM Elements
     this.actionsEl = document.getElementById('game-actions')
     this.logEl = document.getElementById('game-log')
@@ -61,33 +66,17 @@ export class TextAdventureClient {
     this.manualPasteCancelBtn = document.getElementById('manual-paste-cancel')
     this.manualPasteSubmitBtn = document.getElementById('manual-paste-submit')
 
+    this.gameModeSelectionOverlay = document.getElementById(
+      'game-mode-selection-overlay',
+    )
+    this.onlineModeBtn = document.getElementById('online-mode-btn')
+    this.offlineModeBtn = document.getElementById('offline-mode-btn')
+
     // Templates
     this.buttonTemplate = document.getElementById('action-button-template')
     this.statItemTemplate = document.getElementById('player-stat-item-template')
 
-    //
-    this.summaryPrompt = t('summaryPrompt')
-    this.summarySchema = {
-      type: 'json_schema',
-      json_schema: {
-        name: 'response_format',
-        strict: 'true',
-        schema: {
-          type: 'object',
-          properties: {
-            summary: {
-              type: 'string',
-            },
-          },
-        },
-      },
-    }
-
     // State
-    this.gameDescription = ''
-    this.gameSummary = null
-    this.lastSuccessAIResponse = null
-    this.conversationHistory = []
     this.isLoading = false
     this.actionTree = []
     this.readActions = new Set()
@@ -214,31 +203,26 @@ export class TextAdventureClient {
       this.showDescriptionEditor.bind(this),
     )
     document.addEventListener('click', this.handleDocumentClick.bind(this))
+    this.onlineModeBtn.addEventListener(
+      'click',
+      this.handleOnlineModeSelection.bind(this),
+    )
+    this.offlineModeBtn.addEventListener(
+      'click',
+      this.handleOfflineModeSelection.bind(this),
+    )
   }
 
   async startGame() {
     this.setLoading(true)
-    let saveState = {}
-    let fileName = ''
+    let fileContent
 
     // Try to load game description from file
     if (typeof $file !== 'undefined' && $file.read) {
       try {
         const buffer = await $file.read()
         if (buffer && buffer.byteLength > 0) {
-          const fileContent = new TextDecoder().decode(buffer).trim()
-          if (fileContent) {
-            try {
-              saveState = JSON.parse(fileContent)
-              this.gameDescription = saveState.gameDescription || fileContent
-              this.gameSummary = saveState.gameSummary
-              this.lastSuccessAIResponse = saveState.lastSuccessAIResponse
-            } catch (e) {
-              // Not a JSON file, treat as old format
-              this.gameDescription = fileContent
-              saveState = { gameDescription: fileContent }
-            }
-          }
+          fileContent = new TextDecoder().decode(buffer).trim()
         }
         const filePath = await $file.path()
         this.fileName = filePath.split('/').pop().split('.')[0]
@@ -250,112 +234,163 @@ export class TextAdventureClient {
     if (!this.fileName) {
       this.fileName = t('libraryName')
     }
-
     this.topHeaderTitle.innerText = this.fileName
     this.layoutSeed = stringToSeed(this.fileName || 'default-adventure')
 
-    // Use default if file is empty
-    if (!this.gameDescription.trim()) {
-      this.gameDescription = t(
-        DEFAULT_GAME_DESCRIPTION_KEY,
-        'Default game description.',
-      )
+    if (fileContent) {
+      try {
+        this.saveState = JSON.parse(fileContent)
+      } catch (e) {
+        this.saveState = { gameDescription: fileContent }
+      }
+    } else {
+      this.saveState = {
+        gameDescription: t(
+          DEFAULT_GAME_DESCRIPTION_KEY,
+          'Default game description.',
+        ),
+      }
     }
 
     this.resizeMinimap()
     this.renderPlayerStats()
 
-    // Build base conversation history
-    this.conversationHistory = [
-      {
-        role: 'system',
-        content: t(
-          SYSTEM_PROMPT_KEY,
-          'You are a text adventure game master...',
-        ),
-      },
-    ]
+    // New Game: Select Mode
+    if (!this.saveState.mode) {
+      this.gameModeSelectionOverlay.classList.remove('hidden')
+      this.setLoading(false)
+      return
+    }
 
-    if (this.lastSuccessAIResponse) {
-      // If save state exists, load it
-      try {
-        const responseData = JSON.parse(this.lastSuccessAIResponse)
-        this.processAIResponse(responseData, this.lastSuccessAIResponse)
-        const gameStartContent =
-          t('resumeGame') +
-          t('gameDescriptionPrefix') +
-          this.gameDescription +
-          '\n' +
-          t(
-            'gameSummaryContext',
-            'This is a summary of the story so far:\n{0}',
-            this.gameSummary,
-          ) +
-          '\n' +
-          t(
-            'lastSuccessAIResponse',
-            'The following is the last game stats:\n{0}',
-            this.lastSuccessAIResponse,
-          )
-        this.conversationHistory.push({
-          role: 'user',
-          content: gameStartContent,
-        })
-        this.logEntry(t('resumingGame'), 'game-response')
-        await this.getNextStep()
-      } catch (error) {
-        console.error('Error parsing saved AI response:', error)
-        this.logEntry(`Load Error: ${error.message}`, 'error')
-        this.lastSuccessAIResponse = null
-        this.gameSummary = null
-        // Re-run with cleared state
-        await this.startGame()
-        return
-      } finally {
-        this.setLoading(false)
-      }
+    // Instantiate the correct game engine based on the saved mode
+    if (this.saveState.mode === 'online') {
+      this.gameEngine = new OnlineGameEngine(this, this.saveState)
+    } else if (this.saveState.mode === 'offline') {
+      this.gameEngine = new OfflineGameEngine(this, this.saveState)
     } else {
-      this.logEntry(t('gameStart'), 'game-response')
-      // No save state, start a new game from description
-      const gameStartContent = t('gameDescriptionPrefix') + this.gameDescription
-      this.conversationHistory.push({
-        role: 'user',
-        content: gameStartContent,
-      })
-      await this.getNextStep()
+      this.logEntry(`Invalid game mode: ${this.saveState.mode}`, 'error')
+      this.setLoading(false)
+      return
+    }
+
+    try {
+      await this.gameEngine.initialize()
+    } catch (error) {
+      console.error('Error initializing game engine:', error)
+      this.logEntry(`Engine Error: ${error.message}`, 'error')
+    } finally {
+      this.setLoading(false)
+    }
+  }
+
+  async handleOnlineModeSelection() {
+    this.gameModeSelectionOverlay.classList.add('hidden')
+    this.setLoading(true)
+    this.saveState.mode = 'online'
+    await this.saveGameFile()
+    window.location.reload()
+  }
+
+  async handleOfflineModeSelection() {
+    this.gameModeSelectionOverlay.classList.add('hidden')
+    this.setLoading(true)
+    this.logEntry(t('generatingOfflineEngine'), 'game-response')
+
+    try {
+      const engineScript = await this.generateAndValidateEngine(
+        this.saveState.gameDescription,
+      )
+
+      if (engineScript) {
+        this.saveState.mode = 'offline'
+        this.saveState.engineScript = engineScript
+        this.saveState.engineState = null // Start with a fresh engine state
+        await this.saveGameFile()
+        window.location.reload()
+      } else {
+        throw new Error('Engine generation failed to return a valid script.')
+      }
+    } catch (error) {
+      console.error('Offline engine generation failed:', error)
+      this.logEntry(`${t('engineGenerationFailed')} ${error.message}`, 'error')
+      // TODO: Add a UI to ask user to regenerate or play online
+      this.setLoading(false)
+    }
+  }
+
+  async generateAndValidateEngine(gameDescription) {
+    const onlineEngine = new OnlineGameEngine(this, {})
+    const schema = onlineEngine.getResponseFormat().json_schema.schema
+    const schemaString = JSON.stringify(schema, null, 2)
+    const prompt = t('generatePrompt', '', schemaString, gameDescription)
+
+    const response = await $ai.chat(
+      {
+        messages: [{ role: 'user', content: prompt }],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'response_format',
+            strict: 'true',
+            schema: {
+              type: 'object',
+              properties: {
+                gameMechanics: {
+                  type: 'string',
+                },
+                storyline: {
+                  type: 'string',
+                },
+                engineScript: {
+                  type: 'string',
+                },
+              },
+              required: ['gameMechanics', 'storyline', 'engineScript'],
+            },
+          },
+        },
+      },
+      true,
+    )
+
+    // Basic validation
+    try {
+      const script = JSON.parse(response).engineScript
+      const EngineClass = new Function(
+        `${script};\n return OfflineGameEngine;`,
+      )()
+      const instance = new EngineClass(null) // Test instantiation
+      if (
+        typeof instance.processAction !== 'function' ||
+        typeof instance.getCurrentState !== 'function' ||
+        typeof instance.getSaveData !== 'function'
+      ) {
+        throw new Error('Generated class is missing required methods.')
+      }
+      return script
+    } catch (e) {
+      console.error('Generated script validation failed:', e)
+      this.logEntry(`${t('engineValidationFailed')} ${e.message}`, 'error')
+      return null
     }
   }
 
   async handleNewGame() {
     if (this.isLoading) return
-    this.gameSummary = null
-    this.lastSuccessAIResponse = null
+    // Create a new save state with only the description to trigger mode selection on reload
+    const newSaveState = {
+      gameDescription: this.saveState.gameDescription,
+    }
+    this.saveState = newSaveState
     await this.saveGameFile()
     window.location.reload()
   }
 
   async handleSaveGame() {
-    if (this.isLoading) return
-    if (!this.lastSuccessAIResponse) {
-      console.log('Nothing to save.')
-      return
-    }
-
+    if (this.isLoading || !this.gameEngine) return
     this.setLoading(true)
     try {
-      const summaryMessages = [
-        ...this.conversationHistory,
-        { role: 'user', content: this.summaryPrompt },
-      ]
-      const summaryResponse = await $ai.chat({
-        messages: summaryMessages,
-        response_format: this.summarySchema,
-      })
-      const summaryData = JSON.parse(summaryResponse)
-      if (summaryData.summary) {
-        this.gameSummary = summaryData.summary
-      }
-
+      this.saveState = await this.gameEngine.getSaveData()
       await this.saveGameFile()
       this.logEntry(t('gameSaved', 'Game saved successfully.'), 'game-response')
     } catch (e) {
@@ -370,15 +405,8 @@ export class TextAdventureClient {
     if (typeof $file === 'undefined' || !$file.write) {
       return
     }
-
-    const saveState = {
-      gameDescription: this.gameDescription,
-      gameSummary: this.gameSummary,
-      lastSuccessAIResponse: this.lastSuccessAIResponse,
-    }
-
     try {
-      const jsonString = JSON.stringify(saveState, null, 2) // pretty print
+      const jsonString = JSON.stringify(this.saveState, null, 2)
       await $file.write(new TextEncoder().encode(jsonString).buffer)
     } catch (e) {
       console.error('Failed to save game state', e)
@@ -387,15 +415,13 @@ export class TextAdventureClient {
   }
 
   async handleManualInputAction() {
-    if (this.isLoading) return
+    if (this.isLoading || !this.gameEngine) return
     const text = await this.promptForText(
       t('manualInputPrompt', 'Enter action:'),
     )
     if (text && text.trim()) {
-      this.setLoading(true)
-      this.conversationHistory.push({ role: 'user', content: text })
       this.logEntry(text, 'player-action')
-      await this.getNextStep()
+      await this.gameEngine.takeAction(undefined, text)
     }
   }
 
@@ -419,14 +445,13 @@ export class TextAdventureClient {
     }
 
     if (!text || text.trim().length === 0) {
-      // User cancelled the dialog or pasted empty content.
       return
     }
 
     try {
       this.setLoading(true)
       const responseData = JSON.parse(text)
-      this.processAIResponse(responseData, text)
+      this.updateGameState(responseData)
       this.logEntry(
         'Successfully updated UI from pasted data.',
         'game-response',
@@ -440,342 +465,48 @@ export class TextAdventureClient {
   }
 
   async handleActionClick(event) {
-    // Prioritize breadcrumb clicks
+    if (!this.gameEngine) return
+
     const breadcrumbLink = event.target.closest('.breadcrumb-link')
     if (breadcrumbLink) {
       const level = parseInt(breadcrumbLink.dataset.level, 10)
-
-      // The CSS should prevent clicks on the last item, but this is a safeguard.
-      if (level >= this.menuBreadcrumbs.length - 1) {
-        return
-      }
-
-      // Go back to the selected breadcrumb level
+      if (level >= this.menuBreadcrumbs.length - 1) return
       this.menuBreadcrumbs.splice(level + 1)
       this.renderCurrentMenu()
-      return // Stop further processing
-    }
-
-    // Handle action button clicks
-    const button = event.target.closest('.action-button')
-    if (!button) {
       return
     }
 
-    // Find the action from the current menu level
+    const button = event.target.closest('.action-button')
+    if (!button) return
+
     const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
     if (!currentMenu || !currentMenu.actions) return
 
     const actionIndex = parseInt(button.dataset.actionIndex, 10)
     const action = currentMenu.actions[actionIndex]
-
     if (!action) return
 
-    if (action.isClientAction && typeof action.handler === 'function') {
-      if (!this.isLoading) {
-        action.handler()
-      }
-      return
-    }
-
-    // If the action has a submenu, navigate into it
     if (action.actions && action.actions.length > 0) {
-      this.menuBreadcrumbs.push({
-        text: action.text,
-        actions: action.actions,
-      })
+      this.menuBreadcrumbs.push({ text: action.text, actions: action.actions })
       this.renderCurrentMenu()
       return
     }
-
-    if (!this.isLoading && action.playerAction) {
+    if (this.isLoading) {
+      return
+    }
+    if (action.playerAction) {
       delete action.hasUnread
       button.classList.remove('has-unread')
       this.readActions.add(action.id)
-      this.setLoading(true)
-      this.conversationHistory.push({ role: 'user', content: action.id })
       this.logEntry(
         { title: action.id, text: action.description ?? '' },
         'player-action',
       )
-      await this.getNextStep()
+      await this.gameEngine.takeAction(action.id, action.idDesc)
     }
   }
 
-  getResponseFormat() {
-    const colors = {
-      type: 'object',
-      description: 'Best colors in format "#XXXXXX" to describe the scene',
-      properties: {
-        sky: {
-          type: 'string',
-        },
-        'far-ground': {
-          type: 'string',
-        },
-        foreground: {
-          type: 'string',
-        },
-        player: {
-          type: 'string',
-        },
-        characters: {
-          type: 'string',
-        },
-        objects: {
-          type: 'string',
-        },
-      },
-      required: [
-        'sky',
-        'far-ground',
-        'foreground',
-        'player',
-        'characters',
-        'objects',
-      ],
-    }
-    return {
-      type: 'json_schema',
-      json_schema: {
-        name: 'response_format',
-        strict: 'true',
-        schema: {
-          type: 'object',
-          properties: {
-            game: {
-              type: 'object',
-              properties: {
-                name: {
-                  type: 'string',
-                },
-                worldMap: {
-                  type: 'object',
-                  properties: {
-                    updated: {
-                      type: 'object',
-                      properties: {
-                        locations: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              id: {
-                                type: 'string',
-                              },
-                              text: {
-                                type: 'string',
-                              },
-                              description: {
-                                type: 'string',
-                              },
-                            },
-                            required: ['id', 'text', 'description'],
-                          },
-                        },
-                        connections: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              fromId: {
-                                type: 'string',
-                              },
-                              toId: {
-                                type: 'string',
-                              },
-                              distance: {
-                                type: 'string',
-                              },
-                            },
-                            required: ['fromId', 'toId', 'distance'],
-                          },
-                        },
-                      },
-                      required: ['locations', 'connections'],
-                    },
-                  },
-                  required: ['updated'],
-                },
-                scene: {
-                  type: 'object',
-                  properties: {
-                    markdownDescription: {
-                      type: 'string',
-                      description:
-                        'The descriptive markdown text of the current game scene, telling the player what is happening.',
-                    },
-                    attachments: {
-                      type: 'object',
-                      properties: {
-                        updated: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              filename: {
-                                type: 'string',
-                              },
-                              content: {
-                                type: 'string',
-                              },
-                            },
-                            required: ['filename', 'content'],
-                          },
-                        },
-                      },
-                      required: ['updated'],
-                      description:
-                        'The data files that contain the detail data in the current game scene.',
-                    },
-                    objectsAndCharacters: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          name: {
-                            type: 'string',
-                          },
-                          path: {
-                            type: 'array',
-                            items: {
-                              type: 'string',
-                            },
-                            description:
-                              'Classification Hierarchy Path of an Object or Character.',
-                          },
-                          description: {
-                            type: 'string',
-                          },
-                          actions: {
-                            type: 'array',
-                            items: {
-                              type: 'object',
-                              properties: {
-                                text: {
-                                  type: 'string',
-                                },
-                                description: {
-                                  type: 'string',
-                                },
-                              },
-                              required: ['text', 'description'],
-                            },
-                            description:
-                              'actions that can take on this object/character.',
-                          },
-                        },
-                        required: ['name', 'path', 'actions'],
-                      },
-                    },
-                  },
-                  required: ['markdownDescription', 'objectsAndCharacters'],
-                },
-              },
-              required: ['name', 'worldMap', 'scene'],
-            },
-
-            player: {
-              type: 'object',
-              properties: {
-                role: {
-                  type: 'string',
-                },
-                stats: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      name: {
-                        type: 'string',
-                      },
-                      value: {
-                        type: 'string',
-                      },
-                      description: {
-                        type: 'string',
-                      },
-                    },
-                    required: ['name', 'value', 'description'],
-                  },
-                },
-                actions: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      name: {
-                        type: 'string',
-                      },
-                      path: {
-                        type: 'array',
-                        items: {
-                          type: 'string',
-                        },
-                        description: 'The path of the action in the menu.',
-                      },
-                      description: {
-                        type: 'string',
-                      },
-                    },
-                    required: ['name', 'path', 'description'],
-                  },
-                },
-                inventory: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      name: {
-                        type: 'string',
-                      },
-                      description: {
-                        type: 'string',
-                      },
-                      count: {
-                        type: 'string',
-                      },
-                      operations: {
-                        type: 'array',
-                        items: {
-                          type: 'object',
-                          properties: {
-                            text: {
-                              type: 'string',
-                            },
-                            description: {
-                              type: 'string',
-                            },
-                          },
-                          required: ['text', 'description'],
-                        },
-                        description: 'operations that can use on this item.',
-                      },
-                    },
-                    required: ['name', 'count', 'operations'],
-                  },
-                },
-                locationId: {
-                  type: 'string',
-                },
-              },
-              required: ['role', 'locationId', 'stats', 'inventory', 'actions'],
-            },
-          },
-          required: ['game', 'player'],
-        },
-      },
-    }
-  }
-
-  processAIResponse(responseData, rawResponseString) {
-    if (rawResponseString) {
-      this.conversationHistory.push({
-        role: 'assistant',
-        content: rawResponseString,
-      })
-    }
-
+  updateGameState(responseData) {
     // --- NEW MAP LOGIC ---
     let needsLayoutUpdate = false
     if (responseData.game?.worldMap?.updated) {
@@ -792,16 +523,9 @@ export class TextAdventureClient {
     this.drawMinimap()
     // --- END NEW MAP LOGIC ---
 
-    if (responseData.player.stats) {
-      this.playerStats = responseData.player.stats
-    } else {
-      this.playerStats = []
-    }
-    if (responseData.player.inventory) {
-      this.playerInventory = responseData.player.inventory
-    } else {
-      this.playerInventory = []
-    }
+    this.playerStats = responseData.player?.stats || []
+    this.playerInventory = responseData.player?.inventory || []
+
     this.logEntry(responseData.game.scene.markdownDescription, 'game-response')
 
     if (
@@ -814,43 +538,6 @@ export class TextAdventureClient {
     }
 
     this.updateUI(responseData.game, responseData.player.actions)
-  }
-
-  async getNextStep() {
-    try {
-      if (typeof $ai === 'undefined' || typeof $ai.chat !== 'function') {
-        throw new Error('$ai.chat is not available.')
-      }
-
-      const responseFormat = this.getResponseFormat()
-
-      let response, responseData
-      const tryChat = async () => {
-        response = await $ai.chat({
-          messages: this.conversationHistory,
-          response_format: responseFormat,
-        })
-
-        // Parse and process response
-        responseData = JSON.parse(response)
-      }
-      try {
-        await tryChat()
-      } catch (error) {
-        console.error('Error during AI chat:', error, 'Try a second time.')
-        const errorText = `Error: ${error.message}. Try a second time.`
-        this.logEntry(errorText, 'error')
-        await tryChat()
-      }
-      this.lastSuccessAIResponse = response
-      this.processAIResponse(responseData, response)
-    } catch (error) {
-      console.error('Error during AI chat:', error)
-      const errorText = `Error: ${error.message}. Please check your setup.`
-      this.logEntry(errorText, 'error')
-    } finally {
-      this.setLoading(false)
-    }
   }
 
   buildActionTree(flatActions) {
@@ -970,18 +657,14 @@ export class TextAdventureClient {
       }
     }
 
-    // Store the old path to try and restore it
     const oldPath = this.menuBreadcrumbs.slice(1).map((crumb) => crumb.text)
-
-    // Start with the flat list of global actions
     const allFlatActions = (actions || []).map((a) => ({
       ...a,
       path: [...a.path, a.name],
-      id: a.name,
+      idDesc: a.name,
       playerAction: true,
     }))
 
-    // Convert object/character actions into the same flat action format, using their path
     this.sceneObjects.forEach((obj) => {
       if (
         obj.path &&
@@ -991,8 +674,9 @@ export class TextAdventureClient {
       ) {
         obj.actions.forEach((action) => {
           allFlatActions.push({
-            path: [...obj.path, obj.name, action.text], // The menu path is the object's path plus the action text
-            id: `${action.text} ${obj.name}`, // The command sent to the LLM
+            id: action.id,
+            path: [...obj.path, obj.name, action.text],
+            idDesc: `${action.text} ${obj.name}`,
             description: action.description || '',
             playerAction: true,
           })
@@ -1000,23 +684,19 @@ export class TextAdventureClient {
       }
     })
 
-    // Build a single, unified action tree from all flat actions
     this.actionTree = this.buildActionTree(allFlatActions)
 
-    // --- Start of Unread Badge logic (Stateful) ---
     const markUnreadStatus = (nodes, newReadActions) => {
       let hasUnreadStatus = false
       for (const node of nodes) {
         node.hasUnread = false // Reset
 
         if (node.actions && node.actions.length > 0) {
-          // Directory: its status is true if any child is unread
           if (markUnreadStatus(node.actions, newReadActions)) {
             node.hasUnread = true
             hasUnreadStatus = true
           }
         } else if (node.playerAction) {
-          // Leaf Action: its status is true if it hasn't been read
           if (!this.readActions.has(node.id)) {
             node.hasUnread = true
             hasUnreadStatus = true
@@ -1030,9 +710,7 @@ export class TextAdventureClient {
     const newReadActions = new Set()
     markUnreadStatus(this.actionTree, newReadActions)
     this.readActions = newReadActions
-    // --- End of Unread Badge logic ---
 
-    // Restore the breadcrumb path if it still exists in the new tree
     const newBreadcrumbs = [
       { text: t('actionsTitle', 'Actions'), actions: this.actionTree },
     ]
@@ -1050,7 +728,6 @@ export class TextAdventureClient {
         newBreadcrumbs.push({ text: nextNode.text, actions: nextNode.actions })
         currentLevelActions = nextNode.actions
       } else {
-        // The old path is no longer valid from this point, so we stop.
         break
       }
     }
@@ -1067,7 +744,6 @@ export class TextAdventureClient {
     const groupDiv = document.createElement('div')
     groupDiv.className = 'action-group'
 
-    // Render Breadcrumbs
     const breadcrumbsDiv = document.createElement('div')
     breadcrumbsDiv.className = 'action-group-breadcrumbs'
     this.menuBreadcrumbs.forEach((crumb, index) => {
@@ -1090,7 +766,6 @@ export class TextAdventureClient {
     })
     groupDiv.appendChild(breadcrumbsDiv)
 
-    // Render Buttons
     const buttonsDiv = document.createElement('div')
     buttonsDiv.className = 'action-group-buttons'
 
@@ -1123,7 +798,7 @@ export class TextAdventureClient {
         }
 
         button.textContent = buttonText
-        button.dataset.actionIndex = index // Use index to find it later
+        button.dataset.actionIndex = index
         button.dataset.tooltip = action.description || ''
         if (!action.actions?.length && !action.playerAction) {
           button.disabled = true
@@ -1261,13 +936,11 @@ export class TextAdventureClient {
   handleActionMouseOver(event) {
     const button = event.target.closest('.action-button[data-tooltip]')
     if (button) {
-      // Find the action from the current menu level to mark it as read
       const currentMenu = this.menuBreadcrumbs[this.menuBreadcrumbs.length - 1]
       if (currentMenu && currentMenu.actions) {
         const actionIndex = parseInt(button.dataset.actionIndex, 10)
         if (!isNaN(actionIndex)) {
           const action = currentMenu.actions[actionIndex]
-          // If it's a leaf node (no sub-actions), mark it as read on hover.
           if (
             action &&
             (!action.actions || action.actions.length === 0) &&
@@ -1277,13 +950,11 @@ export class TextAdventureClient {
               delete action.hasUnread
               this.readActions.add(action.id)
               button.classList.remove('has-unread')
-              // Parent directory unread status will be correctly recalculated on navigation.
             }
           }
         }
       }
 
-      // Show the tooltip
       const tooltipText = button.dataset.tooltip
       if (tooltipText && tooltipText.trim() !== '') {
         this.showTooltip(button, tooltipText)
@@ -1313,23 +984,19 @@ export class TextAdventureClient {
     const viewportHeight = window.innerHeight
     const margin = 8
 
-    // Position above the button by default
     let top = targetRect.top - tooltipRect.height - margin
     let left = targetRect.left + targetRect.width / 2 - tooltipRect.width / 2
 
-    // Adjust horizontal position
     if (left < margin) {
       left = margin
     } else if (left + tooltipRect.width > viewportWidth - margin) {
       left = viewportWidth - tooltipRect.width - margin
     }
 
-    // Adjust vertical position (if it overflows top, show below)
     if (top < margin) {
       top = targetRect.bottom + margin
     }
 
-    // Final check to ensure it's not off the bottom of the screen
     if (top + tooltipRect.height > viewportHeight - margin) {
       top = viewportHeight - tooltipRect.height - margin
     }
@@ -1337,7 +1004,6 @@ export class TextAdventureClient {
     tooltip.style.left = `${left}px`
     tooltip.style.top = `${top}px`
 
-    // Use a timeout to allow the transition to work
     setTimeout(() => {
       if (this.tooltipEl) {
         this.tooltipEl.classList.add('visible')
@@ -1355,7 +1021,7 @@ export class TextAdventureClient {
   async showDescriptionEditor(event) {
     event.stopPropagation()
 
-    this.descriptionEditorField.value = this.gameDescription
+    this.descriptionEditorField.value = this.saveState.gameDescription
     this.descriptionEditorOverlay.classList.remove('hidden')
     this.descriptionEditorField.focus()
 
@@ -1366,9 +1032,9 @@ export class TextAdventureClient {
     }
 
     const applyHandler = async () => {
-      this.gameDescription = this.descriptionEditorField.value
-      await this.saveGameFile()
-      window.location.reload()
+      this.saveState.gameDescription = this.descriptionEditorField.value
+      // Force a new game to re-select mode if user wants to generate new offline engine
+      this.handleNewGame()
     }
 
     this.descriptionEditorApplyBtn.addEventListener('click', applyHandler)
@@ -1496,7 +1162,7 @@ export class TextAdventureClient {
 
       statItem.querySelector('.stat-name').textContent = item.name
       statItem.querySelector('.stat-value').textContent =
-        item.count && item.count == '1' ? item.count : ''
+        item.count && item.count != '1' ? item.count : ''
 
       statItem.addEventListener('click', (event) => {
         this.showContextMenu(event, item)
@@ -1517,9 +1183,7 @@ export class TextAdventureClient {
     })
   }
 
-  // --- Context Menu Methods ---
   handleDocumentClick(event) {
-    // If a context menu exists and the click is outside of it, close it.
     if (this.contextMenuEl && !this.contextMenuEl.contains(event.target)) {
       this.closeContextMenu()
     }
@@ -1536,12 +1200,12 @@ export class TextAdventureClient {
     event.preventDefault()
     event.stopPropagation()
 
-    this.closeContextMenu() // Close any existing menu
+    this.closeContextMenu()
 
     const operations = item.operations ?? item.actions
 
     if (!operations?.length) {
-      return // No operations for this item
+      return
     }
 
     const menu = document.createElement('div')
@@ -1558,9 +1222,10 @@ export class TextAdventureClient {
         e.stopPropagation()
         this.closeContextMenu()
         this.performItemAction(
+          operation.id,
           operation.text + ' ' + item.name,
           operation.description ?? '',
-        ) // Use the operation text directly
+        )
       })
       menu.appendChild(menuItem)
     })
@@ -1568,7 +1233,6 @@ export class TextAdventureClient {
     this.root.appendChild(menu)
     this.contextMenuEl = menu
 
-    // Position the menu
     const menuWidth = menu.offsetWidth
     const menuHeight = menu.offsetHeight
     const rootWidth = this.root.clientWidth
@@ -1588,35 +1252,30 @@ export class TextAdventureClient {
     menu.style.top = `${y}px`
   }
 
-  async performItemAction(actionText, description) {
-    if (this.isLoading) return
+  async performItemAction(actionId, actionText, description) {
+    if (this.isLoading || !this.gameEngine) return
 
-    this.setLoading(true)
-    this.conversationHistory.push({ role: 'user', content: actionText })
     this.logEntry(
       { title: actionText, text: description ?? '' },
       'player-action',
     )
-    await this.getNextStep()
+    await this.gameEngine.takeAction(actionId, actionText)
   }
 
-  // --- Minimap Methods ---
   updateMapData(updatedMapData) {
     let needsStructuralUpdate = false
 
-    // Update locations (nodes)
     if (updatedMapData.locations) {
       updatedMapData.locations.forEach((loc) => {
         if (!this.mapData.nodes.has(loc.id)) {
           this.mapData.nodes.set(loc.id, {
             id: loc.id,
-            name: loc.text, // Use text as name
+            name: loc.text,
             description: loc.description,
             neighbors: [],
           })
           needsStructuralUpdate = true
         } else {
-          // Update existing node data if needed
           const existingNode = this.mapData.nodes.get(loc.id)
           if (
             existingNode.name !== loc.text ||
@@ -1629,7 +1288,6 @@ export class TextAdventureClient {
       })
     }
 
-    // Update connections (links)
     if (updatedMapData.connections) {
       updatedMapData.connections.forEach((conn) => {
         const linkIds = [conn.fromId, conn.toId].sort()
@@ -1641,19 +1299,15 @@ export class TextAdventureClient {
       })
     }
 
-    // If there was a structural change, rebuild all neighbor lists
     if (needsStructuralUpdate) {
-      // Reset all neighbors first
       for (const node of this.mapData.nodes.values()) {
         node.neighbors = []
       }
-      // Rebuild from links
       for (const linkKey of this.mapData.links) {
         const [id1, id2] = linkKey.split('--')
         const node1 = this.mapData.nodes.get(id1)
         const node2 = this.mapData.nodes.get(id2)
         if (node1 && node2) {
-          // Check to avoid duplicates if logic is run multiple times
           if (!node1.neighbors.find((n) => n.id === node2.id)) {
             node1.neighbors.push(node2)
           }
@@ -1691,7 +1345,7 @@ export class TextAdventureClient {
     while (queue.length > 0) {
       const { node, distance } = queue.shift()
 
-      if (distance >= 2) continue // distance <= 2 (no more than 1 middle node)
+      if (distance >= 2) continue
 
       const neighbors = node.neighbors || []
       for (const neighbor of neighbors) {
@@ -1902,7 +1556,6 @@ export class TextAdventureClient {
 
     const baseNodeRadius = 8 / scale
 
-    // Draw connections
     const drawnPairs = new Set()
     locationsToDraw.forEach((loc) => {
       const pos = this.locationPositions.get(loc.id)
@@ -1930,7 +1583,6 @@ export class TextAdventureClient {
     })
     ctx.globalAlpha = 1.0
 
-    // Draw location nodes and text
     const fontSize = 14 / scale
     ctx.font = `bold ${fontSize}px sans-serif`
     ctx.textAlign = 'center'
@@ -1964,7 +1616,6 @@ export class TextAdventureClient {
       })
     })
 
-    // Draw player dot
     let playerDrawPos
     if (this.playerMoveAnimation.isActive) {
       const moveProgress = Math.min(
@@ -1986,7 +1637,6 @@ export class TextAdventureClient {
       const opacity = getOpacity(playerLoc.id)
       ctx.globalAlpha = opacity
 
-      // Pulsing glow
       if (!this.playerMoveAnimation.isActive) {
         const pulseRadius =
           baseNodeRadius + (8 / scale) * this.currentPulseValue
@@ -2000,13 +1650,11 @@ export class TextAdventureClient {
         ctx.globalAlpha = opacity
       }
 
-      // Main dot
       ctx.fillStyle = playerColor
       ctx.beginPath()
       ctx.arc(playerDrawPos.x, playerDrawPos.y, baseNodeRadius, 0, Math.PI * 2)
       ctx.fill()
 
-      // Name
       ctx.shadowColor = shadowColor
       ctx.shadowBlur = 6 / scale
       ctx.fillStyle = playerColor
@@ -2019,11 +1667,11 @@ export class TextAdventureClient {
       ctx.shadowBlur = 0
 
       this.minimapClickableAreas.push({
-        type: 'location', // Treat as location click
+        type: 'location',
         data: playerLoc,
         x: playerDrawPos.x * scale + translateX,
         y: playerDrawPos.y * scale + translateY,
-        radius: baseNodeRadius * scale * 1.5, // Click radius
+        radius: baseNodeRadius * scale * 1.5,
       })
 
       ctx.globalAlpha = 1.0
@@ -2050,8 +1698,6 @@ export class TextAdventureClient {
 
     const targetLoc = clickedArea.data
     console.log('Clicked location:', targetLoc.name)
-    // In this version, clicking does not trigger an action.
-    // This could be extended to find and trigger a matching move action.
   }
 
   resizeMinimap() {
@@ -2071,7 +1717,7 @@ export class TextAdventureClient {
     if (canvas.width !== newWidth || canvas.height !== newHeight) {
       canvas.width = newWidth
       canvas.height = newHeight
-      this.locationPositions.clear() // Force recalculation
+      this.locationPositions.clear()
     }
     this.drawMinimap()
   }
@@ -2087,7 +1733,6 @@ export class TextAdventureClient {
     for (const node of this.mapData.nodes.values()) {
       const simNode = {
         ...node,
-        // neighbors are already on the node object from updateMapState
         x: random() * 1000 - 500,
         y: random() * 1000 - 500,
         vx: 0,

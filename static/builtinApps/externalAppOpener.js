@@ -459,15 +459,16 @@ class ExternalAppOpener {
         {
           $ai: {
             chat: async (prompt, shareClient) => {
-              if (!view.aiClient) {
+              let clientName = shareClient ? 'sharedAIClient' : 'aiClient'
+              if (!view[clientName]) {
                 view.aiClient = true
                 const aiClient = await this.shell.createAIClient(
                   shareClient ? undefined : view.wid,
                 )
                 await aiClient.init?.()
-                view.aiClient = aiClient
+                view[clientName] = aiClient
               }
-              const res = await view.aiClient.chat(prompt)
+              const res = await view[clientName].chat(prompt)
               if (prompt.stream) {
                 return res.data
               }

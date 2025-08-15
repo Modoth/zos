@@ -3,7 +3,6 @@ let locales = {
     gameStart: '游戏加载中...',
     resumingGame: '游戏恢复中...',
     resumeGame: '根据下文描述的游戏内容、游戏进度以及上次游戏状态继续玩游戏\n',
-
     summaryPrompt: '归纳当前游戏进度和状态以供日后继续游戏',
     libraryName: '文字冒险',
     libraryAdventureTitle: '文字冒险',
@@ -37,6 +36,68 @@ let locales = {
     gameSaved: '游戏已成功保存。',
     gameSummaryContext: '\n这是到目前为止的故事摘要：\n{0}',
     lastSuccessAIResponse: '\n余下全文为上一次的游戏状态：\n{0}',
+    selectGameModeTitle: '选择游戏模式',
+    onlineModeButton: '在线游戏',
+    offlineModeButton: '离线游戏',
+    generatingOfflineEngine: '正在生成离线游戏引擎，请稍候...',
+    engineGenerationFailed: '引擎生成失败。',
+    engineValidationFailed: '生成的引擎脚本无效。',
+    regenerateButton: '重新生成',
+    playOnlineButton: '在线游玩',
+    generatePrompt: `基于下文描述的游戏描述生成一个游戏引擎
+首先根据游戏描述，创造性地设计一个完整、丰富的文字冒险游戏，然后正确设计引擎架构并实现该游戏
+生成的引擎具备如下接口:
+\`\`\`javascript
+class OfflineGameEngine {
+    constructor(initialState) {
+        // 'initialState' is the saved game state, or null for a new game.
+        // Initialize the game world, player stats, location, etc.
+        // If initialState is null, create a new game state. Otherwise, load from it.
+        this.gameState = initialState || this.getNewGameState();
+    }
+
+    // This method returns the default state for a new game.
+    getNewGameState() {
+      // MUST define the initial state of the game here.
+      throw new Error("getNewGameState must be implemented by the generated engine.");
+    }
+
+    // This is the main entry point for player actions.
+    // It takes an actionId (string) and returns the new, complete game state object.
+    processAction(actionId) {
+        // 1. Parse the actionId.
+        // 2. Update the internal this.gameState based on the action.
+        // 3. Generate descriptions and new available actions.
+        // 4. Return the complete, updated game state object by calling this.getCurrentState().
+        return this.getCurrentState();
+    }
+
+    // This method returns the current state of the game in the required format.
+    // The UI will call this to get the initial state and after each action.
+    // The returned object MUST conform to the JSON schema provided below.
+    getCurrentState() {
+        // Construct and return the state object that conforms to the required JSON schema.
+        // This includes player stats, inventory, location, scene description, actions, world map, etc.
+        throw new Error("getCurrentState must be implemented by the generated engine.");
+    }
+    
+    // This method should return the current internal game state for saving.
+    getSaveData() {
+        return this.gameState;
+    }
+}
+\`\`\`
+
+\`getCurrentState()\` 与 \`processAction()\` 方法的返回值符合如下JSON schema:
+\`\`\`json
+{0}
+\`\`\`
+
+游戏描述如下:
+\`\`\`txt
+{1}
+\`\`\`
+`,
   },
 }
 let currentLocale = 'zh-CN'

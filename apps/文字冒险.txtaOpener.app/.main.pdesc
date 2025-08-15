@@ -81,3 +81,14 @@ when click new game, remove everything but keep the gameDescription then save th
 when click savegame, if lastSuccessAIResponse is empty then do nothing. else send a request to chat server with this.summaryPrompt and this.summarySchema to get the gameSummary, then save the gameDescription, gameSummary, and lastSuccessAIResponse into the file
 
 3. when game start and file loaded, if lastSuccessAIResponse exists, use this data to update the ui, and when the first time send request to the chat, attach the gameSummary to the prompt
+
+add offline support to this game:
+when start a new game, that is a game only has gameDescription, let popup a selection to let user select online or offline
+refactory a GameEngine interface for both online and offline game, only send actionId back to game engine when take action
+current game is a online game, refactory the online game to use a OnlineGameEngine 
+for offline game, use the gameDescription to let remote chat function to generate a gameEngine script, try run this engine if it work, save the engine and reload the game to use it, else prompt the user to regenerate an engine or play a online game
+
+
+fix syntax error with prompt string in the generateAndValidateEngine function in client.js
+
+let the generated engine to return data with the same response's schema in the online engine 

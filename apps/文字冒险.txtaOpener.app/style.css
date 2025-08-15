@@ -30,7 +30,7 @@ html,
 body {
   color: var(--text-color);
   background: var(--tft-bg-dark)
-    url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MCIgaGVpZ2h0PSI1MCI+CjxyZWN0IHdpZHRoPSI1MCIgaGVpZGH0PSI1MCIgZmlsbD0iIzEyMTIxOCI+PC9yZWN0Pgo8Y2lyY2xlIGN4PSIxMCIgY3k9IjEwIiByPSIxIiBmaWxsPSJyZ2JhKDAsMCwwLDAuMSkiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIyNSIgY3k9IjI1IiByPSIxIiBmaWxsPSJyZ2JhKDAsMCwwLDAuMDUpIj48L2NpcmNsZT4KPGNpcmNsZSBjeD0iNDAiIGN5PSI0MCIgcj0iMSIgZmlsbD0icmdiYSgwLDAsMCwwLjA4KSI+PC9jaXJjbGU+Cjwvc3ZnPg==');
+    url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MCIgaGVpZ2h0PSI1MCI+CjxyZWN0IHdpZHRoPSI1MCIgaGVpZGH0PSI1MCIgZmlsbD0iIzEyMTIxOCI+PC9yZWN0Pgo8Y2lyY2xlIGN4PSIxMCIgY3k9IjEwIiByPSIxIiBmaWxsPSJyZ2JhKDAsMCwwLDAuMSkiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIyNSIgY3k9IjI1IiByPSIxIiBmaWxsPSJyZ2JhKDAsMCwwLDAuMDUpIj48L2NpcmNsZT4KPGNpcmNsZSBjeD4iNDAiIGN5PSI0MCIgcj0iMSIgZmlsbD0icmdiYSgwLDAsMCwwLjA4KSI+PC9jaXJjbGU+Cjwvc3ZnPg==');
 }
 .app-container {
   background: linear-gradient(160deg, var(--sky-color), var(--tft-bg-dark));
