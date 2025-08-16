@@ -6,3 +6,6 @@ then it will call the $ai.chat function to connect a llm server to let the serve
 then the player input data in the terminal, when click Run button in the action button area, the send the user input command back to the $ai.chat, in this time, it should only get current stats from the server, and not the terminal definitions. and the render the stats and wait user input
 
 use the terminal.colors as the theme colors of the game
+
+use response_format describe the terminal instead of the messages
+use term.js to render the terminal content

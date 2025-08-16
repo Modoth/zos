@@ -106,25 +106,29 @@ document.addEventListener('DOMContentLoaded', () => {
       const responseString = await $ai.chat({
         messages: gameState.history,
         response_format: {
-          type: 'object',
-          properties: {
-            stats: {
-              type: 'object',
-              properties: {
-                target: {
-                  type: 'string',
-                  description: 'A short, clear objective for the player.',
+          name: 'response_format',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              stats: {
+                type: 'object',
+                properties: {
+                  target: {
+                    type: 'string',
+                    description: 'A short, clear objective for the player.',
+                  },
+                  content: {
+                    type: 'string',
+                    description:
+                      'The ASCII content to display on the terminal screen',
+                  },
                 },
-                content: {
-                  type: 'string',
-                  description:
-                    'The initial ASCII content to display on the terminal screen, including any welcome messages or directory listings.',
-                },
+                required: ['target', 'content'],
               },
-              required: ['target', 'content'],
             },
+            required: ['terminal', 'stats'],
           },
-          required: ['terminal', 'stats'],
         },
       })
 
@@ -171,65 +175,91 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const initialPrompt = {
           role: 'user',
-          content: `Create a new terminal puzzle game. You must respond with a JSON object that follows the provided schema.`,
+          content: `创建一个终端解谜游戏，游戏需要计算机专家的知识。通过终端与系统交互，解决谜题。`,
         }
-        const gameSchema = {
-          type: 'object',
-          properties: {
-            terminal: {
-              type: 'object',
-              properties: {
-                screen: {
-                  type: 'object',
-                  properties: {
-                    cols: {
-                      type: 'integer',
-                      description: 'Terminal width in characters',
-                    },
-                    rows: {
-                      type: 'integer',
-                      description: 'Terminal height in characters',
-                    },
-                  },
-                  required: ['cols', 'rows'],
-                },
-                colors: {
-                  type: 'object',
-                  properties: {
-                    'background-color': { type: 'string', format: 'color' },
-                    'text-color': { type: 'string', format: 'color' },
-                    'accent-color': { type: 'string', format: 'color' },
-                    'button-bg': { type: 'string', format: 'color' },
-                    'button-text': { type: 'string', format: 'color' },
-                  },
-                  required: ['background-color', 'text-color', 'accent-color'],
-                },
-                keyboards: { type: 'array', items: { type: 'string' } },
-              },
-              required: ['screen', 'colors'],
-            },
-            stats: {
-              type: 'object',
-              properties: {
-                target: {
-                  type: 'string',
-                  description: 'A short, clear objective for the player.',
-                },
-                content: {
-                  type: 'string',
-                  description:
-                    'The initial ASCII content to display on the terminal screen, including any welcome messages or directory listings.',
-                },
-              },
-              required: ['target', 'content'],
-            },
-          },
-          required: ['terminal', 'stats'],
-        }
-
         const responseString = await $ai.chat({
           messages: [initialPrompt],
-          response_format: { type: 'json_object', schema: gameSchema },
+          response_format: {
+            name: 'response_format',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                terminal: {
+                  type: 'object',
+                  properties: {
+                    screen: {
+                      type: 'object',
+                      properties: {
+                        cols: {
+                          type: 'integer',
+                          description: 'Terminal width in characters',
+                        },
+                        rows: {
+                          type: 'integer',
+                          description: 'Terminal height in characters',
+                        },
+                      },
+                      required: ['cols', 'rows'],
+                    },
+                    colors: {
+                      type: 'object',
+                      properties: {
+                        'background-color': {
+                          type: 'string',
+                          format: 'color',
+                        },
+                        'text-color': {
+                          type: 'string',
+                          format: 'color',
+                        },
+                        'accent-color': {
+                          type: 'string',
+                          format: 'color',
+                        },
+                        'button-bg': {
+                          type: 'string',
+                          format: 'color',
+                        },
+                        'button-text': {
+                          type: 'string',
+                          format: 'color',
+                        },
+                      },
+                      required: [
+                        'background-color',
+                        'text-color',
+                        'accent-color',
+                      ],
+                    },
+                    keyboards: {
+                      type: 'array',
+                      items: {
+                        type: 'string',
+                      },
+                    },
+                  },
+                  required: ['screen', 'colors'],
+                },
+                stats: {
+                  type: 'object',
+                  properties: {
+                    target: {
+                      type: 'string',
+                      description: 'A short, clear objective for the player.',
+                    },
+                    content: {
+                      type: 'string',
+                      description:
+                        'The initial ASCII content to display on the terminal screen, including any welcome messages or directory listings.',
+                    },
+                  },
+                  required: ['target', 'content'],
+                },
+              },
+              required: ['terminal', 'stats'],
+            },
+          },
         })
 
         const initialGameData = JSON.parse(responseString)
