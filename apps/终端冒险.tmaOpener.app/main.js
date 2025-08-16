@@ -135,7 +135,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                     cheat: {
                       type: 'string',
-                      description: 'The recommend best command that to execute for the player.',
+                      description:
+                        'The recommend best command that to execute for the player.',
                     },
                     terminalContent: {
                       type: 'string',
@@ -143,7 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         'The content to display on the terminal screen.',
                     },
                   },
-                  required: ['target', 'cheat','terminalContent'],
+                  required: ['target', 'cheat', 'terminalContent'],
                 },
               },
               required: ['game'],
@@ -289,8 +290,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         description:
                           'The content to display on the terminal screen.',
                       },
+                      cheat: {
+                        type: 'string',
+                        description:
+                          'The recommend best command that to execute for the player.',
+                      },
                     },
-                    required: ['target', 'terminalContent'],
+                    required: ['target', 'cheat', 'terminalContent'],
                   },
                 },
                 required: ['terminal', 'game'],
