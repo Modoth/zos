@@ -341,11 +341,11 @@ export class TextAdventureClient {
                 storyline: {
                   type: 'string',
                 },
-                gameScript: {
+                sourceCode: {
                   type: 'string',
                 },
               },
-              required: ['gameMechanics', 'storyline', 'gameScript'],
+              required: ['gameMechanics', 'storyline', 'sourceCode'],
             },
           },
         },
@@ -355,7 +355,7 @@ export class TextAdventureClient {
 
     // Basic validation
     try {
-      const script = JSON.parse(response).gameScript
+      const script = JSON.parse(response).sourceCode
       const EngineClass = new Function(
         `${script};\n return OfflineGameEngine;`,
       )()
