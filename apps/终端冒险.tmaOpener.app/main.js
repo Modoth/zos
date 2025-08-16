@@ -17,6 +17,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const runButton = document.getElementById('run-button')
   const logContentEl = document.getElementById('log-content')
   const terminalContainer = document.getElementById('terminal-container')
+  const helpIconEl = document.getElementById('help-icon')
+
+  const fitAddon = new FitAddon.FitAddon()
 
   // Xterm.js instance
   const term = new Terminal({
@@ -24,11 +27,11 @@ document.addEventListener('DOMContentLoaded', () => {
     convertEol: true,
     fontFamily: '"Courier New", Courier, monospace',
   })
+  term.loadAddon(fitAddon)
   term.open(terminalContainer)
 
   function writePrompt() {
     commandInput = ''
-    term.write('\r\n> ')
   }
 
   term.onKey(({ key, domEvent }) => {
@@ -36,7 +39,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (domEvent.keyCode === 13) {
       // Enter
-      handleRunCommand()
+      if (domEvent.shiftKey) {
+        handleRunCommand()
+      } else {
+        commandInput += '\n'
+        term.write('\r\n')
+      }
     } else if (domEvent.keyCode === 8) {
       // Backspace
       if (commandInput.length > 0) {
@@ -57,30 +65,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (data.terminal) {
       gameState.terminal = data.terminal
-      const { screen, colors } = gameState.terminal
-
-      if (colors) {
-        term.options.theme = {
-          background: colors['background-color'],
-          foreground: colors['text-color'],
-        }
-        for (const [key, value] of Object.entries(colors)) {
-          root.style.setProperty(`--${key}`, value)
-        }
-        root.style.setProperty('--terminal-bg', colors['background-color'])
-      }
+      const { screen } = gameState.terminal
       if (screen) {
-        term.resize(screen.cols, screen.rows)
+        const colors = screen.colors
+        if (colors) {
+          term.options.theme = { ...colors }
+          for (const [key, value] of Object.entries(colors)) {
+            root.style.setProperty(`--${key}`, value)
+          }
+        }
+        // Use a timeout to ensure the container is rendered before fitting
+        setTimeout(() => fitAddon.fit(), 0)
       }
     }
 
-    if (data.stats) {
-      gameState.stats = data.stats
-      targetContentEl.textContent = gameState.stats.target || ''
-      term.clear()
-      term.write(gameState.stats.content || '')
+    if (data.game) {
+      gameState.game = data.game
+      targetContentEl.textContent = gameState.game.target || ''
 
-      const logEntry = `\n--- NEW STATE ---\n${gameState.stats.content}`
+      if (gameState.game.cheat) {
+        helpIconEl.title = gameState.game.cheat
+        helpIconEl.style.display = 'inline-block'
+      } else {
+        helpIconEl.style.display = 'none'
+      }
+
+      term.write('\x1b[2J\x1b[H' + (gameState.game.terminalContent || ''))
+
+      const logEntry = `\n--- NEW STATE ---\n${gameState.game.terminalContent}`
       logContentEl.textContent += logEntry
       logContentEl.scrollTop = logContentEl.scrollHeight
     }
@@ -100,34 +112,42 @@ document.addEventListener('DOMContentLoaded', () => {
     runButton.disabled = true
 
     gameState.history.push({ role: 'user', content: command })
-    logContentEl.textContent += `\n> ${command}\n`
+    const logEntry = `\n--- NEW COMMAND ---\$${command}\n`
+    logContentEl.textContent += logEntry
 
     try {
       const responseString = await $ai.chat({
         messages: gameState.history,
         response_format: {
-          name: 'response_format',
-          strict: true,
-          schema: {
-            type: 'object',
-            properties: {
-              stats: {
-                type: 'object',
-                properties: {
-                  target: {
-                    type: 'string',
-                    description: 'A short, clear objective for the player.',
+          type: 'json_schema',
+          json_schema: {
+            name: 'response_format',
+            strict: 'true',
+            schema: {
+              type: 'object',
+              properties: {
+                game: {
+                  type: 'object',
+                  properties: {
+                    target: {
+                      type: 'string',
+                      description: 'A short, clear objective for the player.',
+                    },
+                    cheat: {
+                      type: 'string',
+                      description: 'The recommend best command that to execute for the player.',
+                    },
+                    terminalContent: {
+                      type: 'string',
+                      description:
+                        'The content to display on the terminal screen.',
+                    },
                   },
-                  content: {
-                    type: 'string',
-                    description:
-                      'The ASCII content to display on the terminal screen',
-                  },
+                  required: ['target', 'cheat','terminalContent'],
                 },
-                required: ['target', 'content'],
               },
+              required: ['game'],
             },
-            required: ['terminal', 'stats'],
           },
         },
       })
@@ -135,16 +155,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const responseData = JSON.parse(responseString)
       gameState.history.push({ role: 'assistant', content: responseString })
 
-      if (responseData.stats) {
-        renderGame({ stats: responseData.stats })
+      if (responseData.game) {
+        renderGame({ game: responseData.game }) // Changed 'stats' to 'game'
       } else {
-        throw new Error("AI response did not contain 'stats' object.")
+        throw new Error("AI response did not contain 'game' object.")
       }
     } catch (error) {
       console.error('Error processing command:', error)
       term.write(`\n\n[System Error: ${error.message}]`)
     } finally {
       runButton.disabled = false
+      writePrompt() // Ensure prompt is always rewritten
     }
   }
 
@@ -175,89 +196,105 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const initialPrompt = {
           role: 'user',
-          content: `创建一个终端解谜游戏，游戏需要计算机专家的知识。通过终端与系统交互，解决谜题。`,
+          content: `创建一个文字解谜游戏，游戏需要计算机专家的知识。玩家通过终端与系统交互，解决谜题。现在，你的电脑被恶意软件入侵，重要文件被加密。`,
         }
         const responseString = await $ai.chat({
           messages: [initialPrompt],
           response_format: {
-            name: 'response_format',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                terminal: {
-                  type: 'object',
-                  properties: {
-                    screen: {
-                      type: 'object',
-                      properties: {
-                        cols: {
-                          type: 'integer',
-                          description: 'Terminal width in characters',
+            type: 'json_schema',
+            json_schema: {
+              name: 'response_format',
+              strict: 'true',
+              schema: {
+                type: 'object',
+                properties: {
+                  terminal: {
+                    description:
+                      'The physical terminal device that player use inside this game',
+                    type: 'object',
+                    properties: {
+                      screen: {
+                        type: 'object',
+                        properties: {
+                          cols: {
+                            type: 'integer',
+                            description: 'Terminal width in characters',
+                          },
+                          rows: {
+                            type: 'integer',
+                            description: 'Terminal height in characters',
+                          },
+                          colors: {
+                            type: 'object',
+                            description:
+                              "The terminal screen's colors, including ANSI colors, in '#XXXXXX' format.",
+                            properties: {
+                              background: { type: 'string' },
+                              foreground: { type: 'string' },
+                              cursor: { type: 'string' },
+                              selectionBackground: { type: 'string' },
+                              red: { type: 'string' },
+                              green: { type: 'string' },
+                              yellow: { type: 'string' },
+                              blue: { type: 'string' },
+                              magenta: { type: 'string' },
+                              cyan: { type: 'string' },
+                              white: { type: 'string' },
+                              brightBlack: { type: 'string' },
+                              brightRed: { type: 'string' },
+                              brightGreen: { type: 'string' },
+                              brightYellow: { type: 'string' },
+                              brightBlue: { type: 'string' },
+                              brightMagenta: { type: 'string' },
+                              brightCyan: { type: 'string' },
+                              brightWhite: { type: 'string' },
+                            },
+                            required: [
+                              'background',
+                              'foreground',
+                              'cursor',
+                              'selectionBackground',
+                              'red',
+                              'green',
+                              'yellow',
+                              'blue',
+                              'magenta',
+                              'cyan',
+                              'white',
+                              'brightBlack',
+                              'brightRed',
+                              'brightGreen',
+                              'brightYellow',
+                              'brightBlue',
+                              'brightMagenta',
+                              'brightCyan',
+                              'brightWhite',
+                            ],
+                          },
                         },
-                        rows: {
-                          type: 'integer',
-                          description: 'Terminal height in characters',
-                        },
+                        required: ['cols', 'rows', 'colors'],
                       },
-                      required: ['cols', 'rows'],
                     },
-                    colors: {
-                      type: 'object',
-                      properties: {
-                        'background-color': {
-                          type: 'string',
-                          format: 'color',
-                        },
-                        'text-color': {
-                          type: 'string',
-                          format: 'color',
-                        },
-                        'accent-color': {
-                          type: 'string',
-                          format: 'color',
-                        },
-                        'button-bg': {
-                          type: 'string',
-                          format: 'color',
-                        },
-                        'button-text': {
-                          type: 'string',
-                          format: 'color',
-                        },
-                      },
-                      required: [
-                        'background-color',
-                        'text-color',
-                        'accent-color',
-                      ],
-                    },
-                    keyboards: {
-                      type: 'array',
-                      items: {
+                    required: ['screen'],
+                  },
+                  game: {
+                    type: 'object',
+                    properties: {
+                      target: {
                         type: 'string',
+                        description: 'A short, clear objective for the player.',
+                      },
+                      terminalContent: {
+                        type: 'string',
+                        description:
+                          'The content to display on the terminal screen.',
                       },
                     },
+                    required: ['target', 'terminalContent'],
                   },
-                  required: ['screen', 'colors'],
                 },
-                stats: {
-                  type: 'object',
-                  properties: {
-                    target: {
-                      type: 'string',
-                      description: 'A short, clear objective for the player.',
-                    },
-                    content: {
-                      type: 'string',
-                      description:
-                        'The initial ASCII content to display on the terminal screen, including any welcome messages or directory listings.',
-                    },
-                  },
-                  required: ['target', 'content'],
-                },
+                required: ['terminal', 'game'],
               },
-              required: ['terminal', 'stats'],
             },
           },
         })
@@ -301,6 +338,9 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('Save menu registered.')
     }
 
+    window.addEventListener('resize', () => {
+      fitAddon.fit()
+    })
     runButton.addEventListener('click', handleRunCommand)
   }
 

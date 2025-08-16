@@ -1,34 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Terminal Puzzle</title>
     <link
       rel="stylesheet"
       href="/cdn/cdnjs.cloudflare.com/ajax/libs/xterm/5.5.0/xterm.min.css"
     />
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
     <div id="game-container">
-        <div id="target-area">
-            <h2>Target</h2>
-            <pre id="target-content">Loading game...</pre>
-        </div>
+      <div id="device-container">
         <div id="terminal-parent">
-            <div id="terminal-container"></div>
+          <div id="terminal-container"></div>
         </div>
         <div id="action-area">
-            <button id="run-button" disabled>Run</button>
+          <pre id="target-content">Loading game...</pre>
+          <span id="help-icon" title="">?</span>
+          <button id="run-button" disabled>Run</button>
         </div>
-        <div id="log-area">
-            <h2>Log</h2>
-            <pre id="log-content"></pre>
-        </div>
+      </div>
+
+      <div id="log-area">
+        <h2>Log</h2>
+        <pre id="log-content"></pre>
+      </div>
     </div>
     <script src="/cdn/cdnjs.cloudflare.com/ajax/libs/xterm/5.5.0/xterm.js"></script>
     <script src="/cdn/cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
     <script src="main.js"></script>
-</body>
+  </body>
 </html>

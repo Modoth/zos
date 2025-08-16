@@ -9,3 +9,40 @@ use the terminal.colors as the theme colors of the game
 
 use response_format describe the terminal instead of the messages
 use term.js to render the terminal content
+
+change the schema of the screen.colors to contains basic colors with the ANSI colors,
+and shall have following result
+```js
+{
+    background: '#282c34', // Example: Dracula background color
+    foreground: '#abb2bf', // Example: Dracula foreground color
+    cursor: '#528bff', // Example: Dracula cursor color
+    selectionBackground: 'rgba(82, 139, 255, 0.3)', // Example: Dracula selection background
+    // Define other ANSI colors as needed (black, red, green, yellow, blue, magenta, cyan, white, bright versions)
+    red: '#e06c75',
+    green: '#98c379',
+    yellow: '#e5c07b',
+    blue: '#61afef',
+    magenta: '#c678dd',
+    cyan: '#56b6c2',
+    white: '#abb2bf',
+    brightBlack: '#5c6370',
+    brightRed: '#e06c75',
+    brightGreen: '#98c379',
+    brightYellow: '#e5c07b',
+    brightBlue: '#61afef',
+    brightMagenta: '#c678dd',
+    brightCyan: '#56b6c2',
+    brightWhite: '#ffffff',
+  }
+```
+use this color as the game theme as well as the terminal theme
+after resize the screen, zoom it to fit parent's width
+
+1.fix when write the new terminalContent `term.write(gameState.game.terminalContent || '')`
+the previous command did not removed from the terminal, 
+the gameState.game.terminalContent should be the only content on the terminal
+
+2.add a help before the Run button to show a tooltip from game.cheat
+
+3. in the terminal, type shift+enter to triger the run command
