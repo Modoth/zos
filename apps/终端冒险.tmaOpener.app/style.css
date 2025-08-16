@@ -12,7 +12,7 @@ body {
 #game-container {
     display: flex;
     flex-direction: column;
-    max-height: 100vh;
+    height: 100vh;
     padding: 0 10px;
 }
 
@@ -52,9 +52,17 @@ pre {
     align-items: center;
 }
 
+#scene-description {
+    color: var(--cyan, #80deea);
+    padding-bottom: 8px;
+    border-bottom: 1px dashed;
+    cursor: default;
+}
+
 #action-area #target-content {
     flex: 1;
     color: var(--white);
+    cursor: default;
 }
 
 #action-area button {
@@ -101,11 +109,19 @@ pre {
 #log-area {
     margin-top: 10px;
     padding: 10px;
-    overflow-y: auto;
-    border: 1px solid var(--brightBlack);
-    scrollbar-width: none;
+    border: 1px dashed var(--brightBlack);
     border-radius: 2px;
     color: var(--white);
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+#log-content {
+    overflow-y: auto;
+    scrollbar-width: none;
+    cursor: default;
 }
 
 .xterm-viewport {
@@ -116,5 +132,5 @@ pre {
     border: solid 1px;
     border-radius: 2px;
     margin: 10px 0;
-    padding: 10px;
+    padding: 5px;
 }

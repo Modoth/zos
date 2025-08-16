@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const logContentEl = document.getElementById('log-content')
   const terminalContainer = document.getElementById('terminal-container')
   const helpIconEl = document.getElementById('help-icon')
+  const sceneDescriptionEl = document.getElementById('scene-description')
 
   const fitAddon = new FitAddon.FitAddon()
 
@@ -88,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data.game) {
       gameState.game = data.game
       targetContentEl.textContent = gameState.game.target || ''
+      sceneDescriptionEl.textContent = gameState.game.sceneDescription || ''
 
       if (gameState.game.cheat) {
         helpIconEl.title = gameState.game.cheat
