@@ -46,3 +46,9 @@ the gameState.game.terminalContent should be the only content on the terminal
 2.add a help before the Run button to show a tooltip from game.cheat
 
 3. in the terminal, type shift+enter to triger the run command
+
+fix the terminal can not recongnize the '\u001b' from the game.terminalContent
+when run a command, set the cursor to busy, and prevent input into the terminal
+
+let the log-content to scroll instead of the log-area
+render the game.sceneDescription after the action-area

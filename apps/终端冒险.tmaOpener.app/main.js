@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
     history: [],
   }
   let commandInput = ''
+  let isBusy = false
 
   // DOM Elements
   const targetContentEl = document.getElementById('target-content')
@@ -35,6 +36,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   term.onKey(({ key, domEvent }) => {
+    if (isBusy) {
+      return
+    }
+
     const printable = !domEvent.altKey && !domEvent.ctrlKey && !domEvent.metaKey
 
     if (domEvent.keyCode === 13) {
@@ -67,15 +72,16 @@ document.addEventListener('DOMContentLoaded', () => {
       gameState.terminal = data.terminal
       const { screen } = gameState.terminal
       if (screen) {
-        const colors = screen.colors
+        const { cols, rows, colors } = screen
         if (colors) {
           term.options.theme = { ...colors }
           for (const [key, value] of Object.entries(colors)) {
             root.style.setProperty(`--${key}`, value)
           }
         }
+        if (cols && rows) term.resize(cols, rows)
         // Use a timeout to ensure the container is rendered before fitting
-        setTimeout(() => fitAddon.fit(), 0)
+        // setTimeout(() => fitAddon.fit(), 0)
       }
     }
 
@@ -90,7 +96,10 @@ document.addEventListener('DOMContentLoaded', () => {
         helpIconEl.style.display = 'none'
       }
 
-      term.write('\x1b[2J\x1b[H' + (gameState.game.terminalContent || ''))
+      let terminalContent = gameState.game.terminalContent || ''
+      // The AI might be double-escaping the escape character.
+      terminalContent = terminalContent.replace(/\\u001b/g, '\u001b')
+      term.write('\x1b[2J\x1b[H' + terminalContent)
 
       const logEntry = `\n--- NEW STATE ---\n${gameState.game.terminalContent}`
       logContentEl.textContent += logEntry
@@ -109,10 +118,13 @@ document.addEventListener('DOMContentLoaded', () => {
       return
     }
 
+    isBusy = true
+    term.options.cursorStyle = 'underline'
+    term.options.cursorBlink = false
     runButton.disabled = true
 
     gameState.history.push({ role: 'user', content: command })
-    const logEntry = `\n--- NEW COMMAND ---\$${command}\n`
+    const logEntry = `\n--- NEW COMMAND ---\n$${command}\n`
     logContentEl.textContent += logEntry
 
     try {
@@ -138,13 +150,22 @@ document.addEventListener('DOMContentLoaded', () => {
                       description:
                         'The recommend best command that to execute for the player.',
                     },
+                    sceneDescription: {
+                      type: 'string',
+                      description: 'The description of the current game scene',
+                    },
                     terminalContent: {
                       type: 'string',
                       description:
                         'The content to display on the terminal screen.',
                     },
                   },
-                  required: ['target', 'cheat', 'terminalContent'],
+                  required: [
+                    'target',
+                    'cheat',
+                    'sceneDescription',
+                    'terminalContent',
+                  ],
                 },
               },
               required: ['game'],
@@ -163,8 +184,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (error) {
       console.error('Error processing command:', error)
-      term.write(`\n\n[System Error: ${error.message}]`)
+      const logEntry = `\n--- SYSTEM ERROR ---\n$${error.message}\n`
+      logContentEl.textContent += logEntry
     } finally {
+      isBusy = false
+      term.options.cursorStyle = 'block'
+      term.options.cursorBlink = true
       runButton.disabled = false
       writePrompt() // Ensure prompt is always rewritten
     }
@@ -290,13 +315,23 @@ document.addEventListener('DOMContentLoaded', () => {
                         description:
                           'The content to display on the terminal screen.',
                       },
+                      sceneDescription: {
+                        type: 'string',
+                        description:
+                          'The description of the current game scene',
+                      },
                       cheat: {
                         type: 'string',
                         description:
                           'The recommend best command that to execute for the player.',
                       },
                     },
-                    required: ['target', 'cheat', 'terminalContent'],
+                    required: [
+                      'target',
+                      'cheat',
+                      'sceneDescription',
+                      'terminalContent',
+                    ],
                   },
                 },
                 required: ['terminal', 'game'],
@@ -344,9 +379,9 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('Save menu registered.')
     }
 
-    window.addEventListener('resize', () => {
-      fitAddon.fit()
-    })
+    // window.addEventListener('resize', () => {
+    //   fitAddon.fit()
+    // })
     runButton.addEventListener('click', handleRunCommand)
   }
 
