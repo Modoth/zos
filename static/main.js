@@ -360,15 +360,17 @@ const main = async () => {
         action: async () => {
           screenshotMenu.enabled = true
           try {
-            debugger
             const html2canvas = await utils.loadLibrary(
               'html2canvas',
               '/cdn/html2canvas.hertzen.com/dist/html2canvas.min.js',
             )
-            debugger
-            const canvas = await html2canvas(res)
+            const canvas = await html2canvas(
+              res.apis?.getScreenshotBody?.() ?? res,
+            )
             const imageData = canvas.toDataURL('image/png')
-            const screenshotFile = await item.find(item.filename + '.screenshot.png')
+            const screenshotFile = await item.find(
+              item.filename + '.screenshot.png',
+            )
             const buffer = await new Promise((resolve) => {
               canvas.toBlob((blob) => {
                 // 3. Read the Blob as an ArrayBuffer

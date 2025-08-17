@@ -674,6 +674,7 @@ class ExternalAppOpener {
       viewer.onload = () => {
         viewer.contentWindow.postMessage(srcdoc)
       }
+      view.apis.getScreenshotBody = () => viewer.contentWindow.document.body
     }
     return view
   }
