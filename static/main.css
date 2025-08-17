@@ -271,6 +271,26 @@ body:not(.fullscreen) .ui-menu-fullscreen {
 .window.popup-window:fullscreen .popup-window-menu {
   display: none;
 }
+.window.popup-window.fullscreen {
+  &.fullscreen-no-border {
+    background: transparent;
+    box-shadow: unset;
+  }
+
+  & .popup-window-menu {
+    position: absolute;
+    left: 0;
+
+    &:not(:hover) {
+      right: unset;
+      background: transparent;
+      border: unset;
+      & > *:not(:first-child) {
+        display: none;
+      }
+    }
+  }
+}
 .wall-view {
   display: flex;
   flex: 1;

@@ -1,10 +1,11 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await window.$window?.toggleFullscreen?.({ noBorder: true })
   // --- I18N START ---
   const translations = {
     zh: {
       title: '终端解谜',
       loading: '加载游戏中...',
-      run: '运行',
+      run: '▶︎',
       errorAiNotFound: '错误: 未找到 $ai 对象。游戏无法启动。',
       errorNoGameObject: "AI响应中未包含 'game' 对象。",
       warnReadSaveFailed: '无法读取存档文件，正在创建新游戏。',
@@ -184,11 +185,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return
     }
     event.preventDefault()
-    const pastedText = (event.clipboardData || window.clipboardData).getData('text')
+    const pastedText = (event.clipboardData || window.clipboardData).getData(
+      'text',
+    )
 
     const right = commandInput.slice(cursorPos)
-    commandInput =
-      commandInput.slice(0, cursorPos) + pastedText + right
+    commandInput = commandInput.slice(0, cursorPos) + pastedText + right
     cursorPos += pastedText.length
 
     // Write the new text to the terminal, handling newlines correctly
@@ -215,7 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
         tempLogicalCursor--
       }
     }
-  });
+  })
 
   /**
    * Updates the UI with the latest game state.

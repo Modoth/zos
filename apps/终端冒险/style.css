@@ -1,0 +1,266 @@
+body {
+  --background: #0d0d0d;
+  --blue: #268bd2;
+  --brightBlack: #586e75;
+  --brightBlue: #839496;
+  --brightCyan: #93a1a1;
+  --brightGreen: #586e75;
+  --brightMagenta: #6c71c4;
+  --brightRed: #cb4b16;
+  --brightWhite: #fdf6e3;
+  --brightYellow: #657b83;
+  --cursor: #fdf6e3;
+  --cyan: #2aa198;
+  --foreground: #e0e0e0;
+  --green: #859900;
+  --magenta: #d33682;
+  --red: #dc322f;
+  --selectionBackground: #586e75;
+  --white: #eee8d5;
+  --yellow: #b58900;
+  background-color: var(--background, #121212);
+  color: var(--foreground, #e0e0e0);
+  font-family: 'Courier New', Courier, monospace;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+}
+
+#lang-selector {
+  position: absolute;
+  top: 10px;
+  right: 15px;
+  z-index: 10;
+  opacity: 0.7;
+}
+
+#lang-selector button {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--foreground, #e0e0e0);
+  cursor: pointer;
+  padding: 1px 5px;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+#lang-selector button.active {
+  border-color: var(--blue, #bb86fc);
+  border-radius: 3px;
+}
+
+#game-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 0 1rem;
+}
+
+h2 {
+  color: var(--brightBlack);
+  border-bottom: 1px solid var(--brightBlack);
+  padding-bottom: 5px;
+  margin-top: 0;
+}
+
+pre {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  margin: 0;
+  font-size: 1em;
+  line-height: 1.2;
+}
+
+#device-container {
+  display: flex;
+  min-height: unset;
+  flex-direction: column;
+}
+
+#terminal-container {
+  /* color: var(--white); */
+  /* font-weight: bold; */
+}
+
+body.busy .xterm {
+  cursor: progress;
+}
+
+#terminal-container .xterm {
+  padding: 5px;
+  height: 100% !important;
+  text-shadow: 0 0 4px hsl(from var(--foreground) h s l / 0.6);
+}
+
+#action-area {
+  display: flex;
+  align-items: center;
+}
+
+#game-name {
+  color: var(--cyan, #80deea);
+  padding-bottom: 8px;
+  display: none;
+  font-weight: bold;
+  cursor: default;
+  border-top: 1px dashed;
+  padding-top: 8px;
+}
+
+#scene-description {
+  color: var(--cyan, #80deea);
+  padding-bottom: 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px dashed;
+  cursor: default;
+}
+
+#action-area #target-content {
+  flex: 1;
+  color: var(--cursor);
+  cursor: default;
+}
+
+#action-area button {
+  background-color: transparent;
+  color: 1px solid var(--white, #e0e0e0);
+  border: 1px solid var(--blue, #bb86fc);
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: 1em;
+  border: solid 1px hsl(from var(--foreground) h s calc(l - 20));
+  border-radius: 4px;
+  flex-shrink: 0;
+  text-align: center;
+  line-height: 24px;
+  user-select: none;
+}
+
+#action-area button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+#help-icon {
+  display: none;
+  color: var(--red);
+  cursor: help;
+  margin: 0 10px;
+  border: 2px solid;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  text-align: center;
+  line-height: 24px;
+  font-weight: bold;
+  user-select: none;
+}
+
+#log-area {
+  margin: 10px 0;
+  border-radius: 2px;
+  color: var(--white);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+#log-content {
+  overflow-y: auto;
+  scrollbar-width: none;
+  cursor: default;
+}
+
+.xterm-viewport {
+  scrollbar-width: none;
+}
+
+#terminal-parent {
+  border: solid 1px hsl(from var(--background) h s calc(l + 10));
+  border-radius: 25px;
+  margin: 10px 0;
+  padding: 20px;
+  background: radial-gradient(
+    circle at center,
+    hsl(from var(--background) h s calc(l + 2)),
+    var(--background) 85%
+  );
+  box-shadow:
+    inset 0 0 15px 5px hsl(from var(--background) h s calc(l - 5)),
+    0 2px 5px hsl(from var(--background) h s calc(l - 10));
+}
+
+.xterm .xterm-viewport {
+  background: transparent !important;
+}
+
+.crt-effect {
+  position: relative;
+  overflow: hidden; /* Important for containing pseudo-elements */
+  border-radius: 8px; /* Inner screen corner rounding */
+  transform: perspective(300px) rotateX(1deg);
+}
+
+.crt-effect::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    hsla(0, 0%, 0%, 0) 50%,
+    hsla(0, 0%, 0%, 0.25) 50%
+  );
+  background-size: 100% 4px; /* Thicker Scanlines */
+  z-index: 1;
+  pointer-events: none; /* Allows interaction with content below */
+  animation: scanline 10s linear infinite;
+}
+
+.crt-effect::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(
+    circle,
+    hsl(from var(--foreground) h s l / 0.03) 60%,
+    hsl(from var(--foreground) h s l / 0.15) 110%
+  );
+  z-index: 2;
+  pointer-events: none;
+  animation: flicker 0.15s infinite; /* Flicker animation */
+}
+
+@keyframes scanline {
+  from {
+    background-position-y: 0;
+  }
+  to {
+    background-position-y: -40px;
+  }
+}
+
+@keyframes flicker {
+  0% {
+    opacity: 0.27;
+  }
+  5% {
+    opacity: 0.35;
+  }
+  10% {
+    opacity: 0.24;
+  }
+  /* ... more keyframes for varied flicker ... */
+  100% {
+    opacity: 0.28;
+  }
+}

@@ -703,14 +703,26 @@ const main = async () => {
   ui.classList.add('ui')
   document.body.appendChild(ui)
   let desktop
-  const setFullscreen = (f) => {
+  const setFullscreen = (f, w) => {
     const fsc = f && f.fullscreen !== false
     if (!embedui) {
-      if (fsc) {
-        document.body.requestFullscreen()
+      if (w && w.classList.contains('popup-window')) {
+        if (fsc) {
+          w.classList.add('fullscreen')
+          if(f.noBorder){
+             w.classList.add('fullscreen-no-border')
+          }
+        } else {
+          w.classList.remove('fullscreen')
+          w.classList.remove('fullscreen-no-border')
+        }
       } else {
-        if (document.fullscreenElement) {
-          document.exitFullscreen()
+        if (fsc) {
+          document.body.requestFullscreen()
+        } else {
+          if (document.fullscreenElement) {
+            document.exitFullscreen()
+          }
         }
       }
     }
@@ -1205,7 +1217,7 @@ const main = async () => {
         if (w !== shell.currentWindow) {
           return
         }
-        setFullscreen(w.fullscreen)
+        setFullscreen(w.fullscreen, w)
       }
     }
     if (replaceCurrent) {
@@ -1246,7 +1258,7 @@ const main = async () => {
       shell.lastWindow = shell.currentWindow
       shell.currentWindow = w
       shell.currentWindow.classList.add('current')
-      setFullscreen(shell.currentWindow.fullscreen)
+      setFullscreen(shell.currentWindow.fullscreen, shell.currentWindow)
       ui.scrollTo(0, shell.currentWindow.savedScrollTop ?? 0)
       window.document.location.hash = shell.currentWindow.wid
     }

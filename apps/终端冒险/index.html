@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terminal Puzzle</title>
+    <link
+      rel="stylesheet"
+      href="/cdn/cdnjs.cloudflare.com/ajax/libs/xterm/5.5.0/xterm.min.css"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="game-container">
+      <div id="device-container">
+        <div id="terminal-parent" class="crt-effect">
+          <div id="terminal-container"></div>
+        </div>
+        <div id="action-area">
+          <pre id="target-content" data-i18n="loading">Loading game...</pre>
+          <span id="help-icon" title="">?</span>
+          <button id="run-button" disabled data-i18n="run">Run</button>
+        </div>
+      </div>
+
+      <div id="log-area">
+        <pre id="game-name"></pre>
+        <pre id="scene-description"></pre>
+        <pre id="log-content"></pre>
+      </div>
+    </div>
+    <script src="/cdn/cdnjs.cloudflare.com/ajax/libs/xterm/5.5.0/xterm.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

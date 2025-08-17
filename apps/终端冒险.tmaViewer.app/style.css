@@ -18,7 +18,6 @@ body {
   --selectionBackground: #586e75;
   --white: #eee8d5;
   --yellow: #b58900;
-  background-color: var(--background, #121212);
   color: var(--foreground, #e0e0e0);
   font-family: 'Courier New', Courier, monospace;
   margin: 0;
@@ -26,6 +25,9 @@ body {
   box-sizing: border-box;
   display: flex;
   justify-content: center;
+  /* box-shadow: 3px 3px 5px; */
+  /* border-radius: 40px; */
+  background: transparent;
 }
 
 #lang-selector {
@@ -54,7 +56,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 0 1rem;
+  /* padding: 0 1rem; */
 }
 
 h2 {
@@ -76,7 +78,8 @@ pre {
   display: flex;
   min-height: unset;
   flex-direction: column;
-  perspective: 300px;
+  padding: 0 10px;
+  overflow: hidden;
 }
 
 #terminal-container {
@@ -97,45 +100,52 @@ body.busy .xterm {
 #action-area {
   display: flex;
   align-items: center;
+  margin-bottom: 10px;
 }
 
 #game-name {
   color: var(--cyan, #80deea);
-  padding-bottom: 8px;
+  /* padding-bottom: 8px; */
   display: none;
   font-weight: bold;
   cursor: default;
-  border-top: 1px dashed;
-  padding-top: 8px;
+  /* margin-top: 4px; */
 }
 
 #scene-description {
   color: var(--cyan, #80deea);
-  padding-bottom: 8px;
-  margin-bottom: 2px;
-  border-bottom: 1px dashed;
   cursor: default;
 }
 
 #action-area #target-content {
   flex: 1;
-  color: var(--cursor);
+  color: var(--red);
   cursor: default;
+  margin-bottom: 0;
+  margin-right: 10px;
 }
 
 #action-area button {
-  background-color: transparent;
-  color: 1px solid var(--white, #e0e0e0);
-  border: 1px solid var(--blue, #bb86fc);
+  color: var(--white);
   padding: 2px 8px;
   cursor: pointer;
   font-size: 1em;
-  border: solid 1px hsl(from var(--foreground) h s calc(l - 20));
-  border-radius: 4px;
   flex-shrink: 0;
   text-align: center;
   line-height: 24px;
   user-select: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(0);
+  transition: transform 0.1s ease-out;
+  background-color: var(--green);
+  border: 2px solid var(--brightGreen);
+  &:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
 }
 
 #action-area button:disabled {
@@ -145,11 +155,8 @@ body.busy .xterm {
 
 #help-icon {
   display: none;
-  color: var(--red);
   cursor: help;
-  margin: 0 10px;
-  border: 2px solid;
-  border-radius: 50%;
+  margin-right: 10px;
   width: 24px;
   height: 24px;
   flex-shrink: 0;
@@ -157,22 +164,38 @@ body.busy .xterm {
   line-height: 24px;
   font-weight: bold;
   user-select: none;
+  border-radius: 50%;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(0);
+  transition: transform 0.1s ease-out;
+  background-color: var(--red);
+  border: 2px solid var(--brightRed);
+  color: var(
+  --white);
 }
 
 #log-area {
-  margin: 10px 0;
-  border-radius: 2px;
-  color: var(--white);
+  color: var(--background);
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  background-color: var(--foreground);
+  border-radius: 10px;
+  padding: 20px;
+  box-sizing: border-box;
+  position: relative;
+  margin: 0 2.5px;
+  border: 2px solid hsl(from var(--foreground) h s calc(l - 10));
 }
 
 #log-content {
   overflow-y: auto;
   scrollbar-width: none;
   cursor: default;
+  background: hsl(from var(--foreground) h s calc(l - 10));
+  border-radius: 4px;
+  padding: 4px 8px;
 }
 
 .xterm-viewport {
@@ -184,11 +207,7 @@ body.busy .xterm {
   border-radius: 25px;
   margin: 10px 0;
   padding: 20px;
-  background: radial-gradient(
-    circle at center,
-    hsl(from var(--background) h s calc(l + 2)),
-    var(--background) 85%
-  );
+  background: radial-gradient(    circle at center,    hsl(from var(--background) h s calc(l + 40)),    hsl(from var(--background) h s calc(l + 20)) 85%  );
   box-shadow:
     inset 0 0 15px 5px hsl(from var(--background) h s calc(l - 5)),
     0 2px 5px hsl(from var(--background) h s calc(l - 10));
@@ -202,7 +221,7 @@ body.busy .xterm {
   position: relative;
   overflow: hidden; /* Important for containing pseudo-elements */
   border-radius: 8px; /* Inner screen corner rounding */
-  transform: rotateX(1deg);
+  transform: perspective(600px) rotateX(1deg);
 }
 
 .crt-effect::before {
@@ -239,6 +258,19 @@ body.busy .xterm {
   z-index: 2;
   pointer-events: none;
   animation: flicker 0.15s infinite; /* Flicker animation */
+}
+
+.drive-bay {
+  background-color: hsl(from var(--foreground) h s calc(l - 5));
+  border: 2px solid var(--brightBlack);
+  border-radius: 5px;
+  padding: 8px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  /* justify-content: center; */
+  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
+  position: relative;
 }
 
 @keyframes scanline {
