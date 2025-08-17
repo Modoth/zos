@@ -52,3 +52,18 @@ when run a command, set the cursor to busy, and prevent input into the terminal
 
 let the log-content to scroll instead of the log-area
 render the game.sceneDescription after the action-area
+
+add i18n with full support to chinese
+
+make the terminal-parent more like a old crt device
+display the game.name before the scene-description
+
+when edit input command in the terminal, allow backspace to delete newline, allow to navigate to edit in the middle of the input
+
+give the game a init theme of ubuntu terminal
+
+fix term.onPaste is not a function
+
+fix when select text on the terminal, the selected text is not the text under the mouse pointer, it is caused by the style 'perspective(300px) rotateX(1deg)', fix the bug while keep this style
+
+allow paste text into the terminal when editing
