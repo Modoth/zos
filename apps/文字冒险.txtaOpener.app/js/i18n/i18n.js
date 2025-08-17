@@ -49,6 +49,7 @@ let locales = {
 {0}
 \`\`\`
 创造性地扩展成一个完整、丰富的文字冒险游戏，然后使用一个完整的JS文件实现此游戏。
+使用行为树实现复杂逻辑。
 此游戏通过如下接口集成至系统界面:
 \`\`\`javascript
 class OfflineGameEngine {
