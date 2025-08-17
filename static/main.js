@@ -353,8 +353,43 @@ const main = async () => {
           await openApp(app, args)
         },
       })
+      const screenshotMenu = shell.utils.wrapChangableObject({
+        id: 'screenshot',
+        name: '截屏',
+        classes: 'compact',
+        action: async () => {
+          screenshotMenu.enabled = true
+          try {
+            debugger
+            const html2canvas = await utils.loadLibrary(
+              'html2canvas',
+              '/cdn/html2canvas.hertzen.com/dist/html2canvas.min.js',
+            )
+            debugger
+            const canvas = await html2canvas(res)
+            const imageData = canvas.toDataURL('image/png')
+            const screenshotFile = await item.find(item.filename + '.screenshot.png')
+            const buffer = await new Promise((resolve) => {
+              canvas.toBlob((blob) => {
+                // 3. Read the Blob as an ArrayBuffer
+                const reader = new FileReader()
+                reader.onload = function () {
+                  resolve(reader.result) // Resolve the promise with the ArrayBuffer
+                }
+                reader.readAsArrayBuffer(blob)
+              }, 'image/png')
+            })
+            await screenshotFile.write(buffer)
+          } catch (error) {
+            console.log(error)
+          } finally {
+            screenshotMenu.enabled = undefined
+          }
+        },
+      })
       res.shellmenus = {
-        reload: reloadWindowMenu,
+        [reloadWindowMenu.id]: reloadWindowMenu,
+        [screenshotMenu.id]: screenshotMenu,
       }
       res.onclosebyshell = await item.watch(async (arg) => {
         if (arg?.source === writeSource) {
@@ -705,24 +740,24 @@ const main = async () => {
   let desktop
   const setFullscreen = (f, w) => {
     const fsc = f && f.fullscreen !== false
-    if (!embedui) {
-      if (w && w.classList.contains('popup-window')) {
-        if (fsc) {
-          w.classList.add('fullscreen')
-          if(f.noBorder){
-             w.classList.add('fullscreen-no-border')
-          }
-        } else {
-          w.classList.remove('fullscreen')
-          w.classList.remove('fullscreen-no-border')
+    if (w && w.classList.contains('popup-window')) {
+      if (fsc) {
+        w.classList.add('fullscreen')
+        if (f.noBorder) {
+          w.classList.add('fullscreen-no-border')
         }
       } else {
-        if (fsc) {
-          document.body.requestFullscreen()
-        } else {
-          if (document.fullscreenElement) {
-            document.exitFullscreen()
-          }
+        w.classList.remove('fullscreen')
+        w.classList.remove('fullscreen-no-border')
+      }
+      return
+    }
+    if (!embedui) {
+      if (fsc) {
+        document.body.requestFullscreen()
+      } else {
+        if (document.fullscreenElement) {
+          document.exitFullscreen()
         }
       }
     }

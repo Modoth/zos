@@ -44,12 +44,12 @@ let locales = {
     engineValidationFailed: '生成的引擎脚本无效。',
     regenerateButton: '重新生成',
     playOnlineButton: '在线游玩',
-    generatePrompt: `将如下游戏描述:
+    generatePrompt: `根据游戏描述，创造性生成完整的故事线和严谨的游戏机制，描述如下:
 \`\`\`txt
 {0}
 \`\`\`
-创造性地扩展成一个完整、丰富的文字冒险游戏，然后使用一个完整的JS文件实现此游戏。
-使用行为树实现复杂逻辑。
+扩展故事线成一个完整、丰富的文字冒险游戏，使用一个独立完整的JS文件实现以此游戏。
+在代码中使用行为树实现复杂任务、物品、人物、技能等游戏逻辑。
 此游戏通过如下接口集成至系统界面:
 \`\`\`javascript
 class OfflineGameEngine {
