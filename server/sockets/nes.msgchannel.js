@@ -44,7 +44,7 @@ module.exports = class {
         if (channel.joiner) {
           channel.joiner.emit('message', msg)
         } else {
-          socket.emit('unconnected', msg)
+          socket.emit('unconnected')
         }
       })
       socket.on('disconnect', () => {
@@ -72,7 +72,7 @@ module.exports = class {
       if (channel.creator) {
         channel.creator.emit('message', msg)
       } else {
-        socket.emit('unconnected', msg)
+        socket.emit('unconnected')
       }
     })
     socket.on('disconnect', () => {
