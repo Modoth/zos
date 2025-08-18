@@ -41,7 +41,11 @@ module.exports = class {
         this.channels.set(channelId, channel)
       }
       socket.on('message', (msg) => {
-        channel.joiner?.emit('message', msg)
+        if (channel.joiner) {
+          channel.joiner.emit('message', msg)
+        } else {
+          socket.emit('unconnected', msg)
+        }
       })
       socket.on('disconnect', () => {
         channel.creator = undefined
@@ -65,7 +69,11 @@ module.exports = class {
     }
     channel.joiner = socket
     socket.on('message', (msg) => {
-      channel.creator?.emit('message', msg)
+      if (channel.creator) {
+        channel.creator.emit('message', msg)
+      } else {
+        socket.emit('unconnected', msg)
+      }
     })
     socket.on('disconnect', () => {
       channel.joiner = undefined

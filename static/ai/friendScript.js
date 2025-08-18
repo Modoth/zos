@@ -1,5 +1,5 @@
 async function _({ socketUrl, channelId }) {
-  const s = io(socketUrl)
+  let s = io(socketUrl)
   const ctx = {}
   const AsyncFunction = (async () => {}).constructor
   const generatorStrings = new Set([
@@ -34,5 +34,6 @@ async function _({ socketUrl, channelId }) {
         return
     }
   })
+  s.on('disconnect', () => (s = undefined))
   s.emit('msgchannel', { channelId })
 }
