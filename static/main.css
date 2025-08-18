@@ -219,9 +219,9 @@ body:not(.fullscreen) .ui-menu-fullscreen {
 }
 .window.popup-window.desktop {
   width: 320px;
-  max-height: 480px;
+  max-height: 680px;
   left: 1rem;
-  top: max(1rem, calc(100vh - 480px - 1rem));
+  top: max(1rem, calc(100vh - 680px - 1rem));
 }
 .window.popup-window.desktop {
   /* border-radius: 8px; */
@@ -406,7 +406,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow: hidden;
   text-wrap-mode: nowrap;
 }
-.provider-panel:not(.provider-panel-历史) .item-provider {
+.provider-panel:not(.provider-panel-åŽ†å²) .item-provider {
   display: none;
 }
 .item-list.grid .item .item-name {
@@ -417,19 +417,19 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow: hidden;
 }
 .icon.error::before {
-  content: '❌ ';
+  content: 'âŒ ';
 }
 .icon::before {
-  content: '📄 ';
+  content: 'ðŸ“„ ';
 }
 .icon.directory::before {
-  content: '📁 ';
+  content: 'ðŸ“ ';
 }
 .icon.directory.gbin::before {
-  content: '🗑️ ';
+  content: 'ðŸ—‘ï¸ ';
 }
 .icon.fen::before {
-  content: '帅 ';
+  content: 'å¸… ';
   color: red;
   font-weight: bold;
   font-size: xx-small;
@@ -446,28 +446,28 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   filter: grayscale(1);
 }
 .icon.mp4::before {
-  content: '🎥 ';
+  content: 'ðŸŽ¥ ';
 }
 .icon.md::before {
-  content: '📝 ';
+  content: 'ðŸ“ ';
 }
 .icon.app::before {
-  content: '📱 ';
+  content: 'ðŸ“± ';
 }
 .icon.exe::before {
-  content: '📺 ';
+  content: 'ðŸ“º ';
 }
 .icon.x86::before {
-  content: '💾 ';
+  content: 'ðŸ’¾ ';
 }
 .icon.wasm::before {
-  content: '💾 ';
+  content: 'ðŸ’¾ ';
 }
 .icon.linux::before {
-  content: '📠 ';
+  content: 'ðŸ“  ';
 }
 .icon:is(.js, .html, .css)::before {
-  content: '⌨️ ';
+  content: 'âŒ¨ï¸ ';
 }
 .item-list .item.window.highlight {
   font-weight: bold;
@@ -588,7 +588,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow-y: auto;
 }
 .prompt-item::before {
-  content: '• ';
+  content: 'â€¢ ';
 }
 .danger {
   color: red;
@@ -844,7 +844,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   .pallette-panel
   > .pallette-menus
   .pallette-minimize::before {
-  content: '☐';
+  content: 'â˜';
 }
 .ai-ui {
   position: absolute;
