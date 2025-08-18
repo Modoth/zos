@@ -8,10 +8,10 @@ export default class FriendAIClient {
   }
 
   async initFriend() {
-    const friendScript = await (
-      await fetch(`./ai/friendScripts/${this.domain}.js`)
-    ).text()
-    await this.executeRemote(friendScript)
+    this.friendScript =
+      this.friendScript ??
+      (await (await fetch(`./ai/friendScripts/${this.domain}.js`)).text())
+    await this.executeRemote(this.friendScript)
   }
 
   init() {
