@@ -97,9 +97,9 @@ export default class FriendAIClient {
           r?.()
         })
 
-        // s.on('unconnected', () => {
-        //   // this.initTask = undefined
-        // })
+        s.on('unconnected', () => {
+          this.initTask = undefined
+        })
 
         s.emit('msgchannel', {
           channelId,
