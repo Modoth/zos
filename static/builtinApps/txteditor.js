@@ -419,6 +419,7 @@ const getPrettierFormatter = async (lang) => {
 const getFileFormatter = {
   javascript: getPrettierFormatter,
   jsx: getPrettierFormatter,
+  tsx: getPrettierFormatter,
   typescript: getPrettierFormatter,
   css: getPrettierFormatter,
   less: getPrettierFormatter,
@@ -466,7 +467,7 @@ const prettierPlugins = {
   meriyah: 'meriyah',
   yaml: 'yaml',
 }
-const prettierParsers = { javascript: 'babel' }
+const prettierParsers = { javascript: 'babel', tsx: 'typescript' }
 
 class TxtEditor {
   constructor(info) {
