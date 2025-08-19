@@ -1105,6 +1105,7 @@ class TxtEditor {
       let parseFilePathFromLink
       switch (fileLang) {
         case 'javascript':
+        case 'typescript':
         case 'html':
           try {
             parseFilePathFromLink = (link) => Function(`return (${link})`)()

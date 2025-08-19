@@ -667,7 +667,7 @@ class ExternalAppOpener {
       const srcdoc =
         '<!DOCTYPE html>\n' +
         base +
-        `${importmap ?? ''}\n<script>\n${jsContent}\n</script>` +
+        `${importmap ?? ''}\n<script src="/static/TSRunner.js"></script><script>\n${jsContent}\n</script>` +
         content
       // viewer.srcdoc = srcdoc
       viewer.src = './iframe/entry.html'

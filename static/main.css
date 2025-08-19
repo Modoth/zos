@@ -406,7 +406,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow: hidden;
   text-wrap-mode: nowrap;
 }
-.provider-panel:not(.provider-panel-åŽ†å²) .item-provider {
+.provider-panel:not(.provider-panel-历史) .item-provider {
   display: none;
 }
 .item-list.grid .item .item-name {
@@ -417,19 +417,19 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow: hidden;
 }
 .icon.error::before {
-  content: 'âŒ ';
+  content: '❌ ';
 }
 .icon::before {
-  content: 'ðŸ“„ ';
+  content: '📄 ';
 }
 .icon.directory::before {
-  content: 'ðŸ“ ';
+  content: '📁 ';
 }
 .icon.directory.gbin::before {
-  content: 'ðŸ—‘ï¸ ';
+  content: '🗑️ ';
 }
 .icon.fen::before {
-  content: 'å¸… ';
+  content: '帅 ';
   color: red;
   font-weight: bold;
   font-size: xx-small;
@@ -446,28 +446,28 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   filter: grayscale(1);
 }
 .icon.mp4::before {
-  content: 'ðŸŽ¥ ';
+  content: '🎥 ';
 }
 .icon.md::before {
-  content: 'ðŸ“ ';
+  content: '📝 ';
 }
 .icon.app::before {
-  content: 'ðŸ“± ';
+  content: '📱 ';
 }
 .icon.exe::before {
-  content: 'ðŸ“º ';
+  content: '📺 ';
 }
 .icon.x86::before {
-  content: 'ðŸ’¾ ';
+  content: '💾 ';
 }
 .icon.wasm::before {
-  content: 'ðŸ’¾ ';
+  content: '💾 ';
 }
 .icon.linux::before {
-  content: 'ðŸ“  ';
+  content: '📠 ';
 }
 .icon:is(.js, .html, .css)::before {
-  content: 'âŒ¨ï¸ ';
+  content: '⌨️ ';
 }
 .item-list .item.window.highlight {
   font-weight: bold;
@@ -588,7 +588,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   overflow-y: auto;
 }
 .prompt-item::before {
-  content: 'â€¢ ';
+  content: '• ';
 }
 .danger {
   color: red;
@@ -844,7 +844,7 @@ body:not(.fullscreen) .ui-menu-fullscreen {
   .pallette-panel
   > .pallette-menus
   .pallette-minimize::before {
-  content: 'â˜';
+  content: '☐';
 }
 .ai-ui {
   position: absolute;
