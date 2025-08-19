@@ -664,11 +664,15 @@ class ExternalAppOpener {
       if (!noimportmap) {
         importmap = document.getElementById('importmap')?.outerHTML
       }
-      const srcdoc =
-        '<!DOCTYPE html>\n' +
-        base +
-        `${importmap ?? ''}\n<script src="/static/TSRunner.js"></script><script>\n${jsContent}\n</script>` +
-        content
+      const srcdoc = `<!DOCTYPE html>
+${base}
+${importmap ?? ''}
+<script>
+${jsContent}
+</script>
+${content}
+<script src="/static/TSRunner.js"></script>`
+
       // viewer.srcdoc = srcdoc
       viewer.src = './iframe/entry.html'
       viewer.onload = () => {
