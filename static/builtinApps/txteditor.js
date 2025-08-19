@@ -346,7 +346,7 @@ const getLsp = async (
 
   try {
     const existed = !!lspPorts?.[group]?.[lang]
-    const client = new LSPClient({}).connect(await getPort())
+    const client = new LSPClient({}) // .connect(await getPort())
     return [
       languageServerSupport(client, lspFile),
       keymaps,

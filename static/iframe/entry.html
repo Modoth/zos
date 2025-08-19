@@ -9,8 +9,11 @@
           window.addEventListener(
             'message',
             (event) => {
+              if (!event.data?.documentContent) {
+                return
+              }
               controller.abort()
-              resolve(event.data)
+              resolve(event.data.documentContent)
             },
             { signal },
           )

@@ -672,7 +672,7 @@ class ExternalAppOpener {
       // viewer.srcdoc = srcdoc
       viewer.src = './iframe/entry.html'
       viewer.onload = () => {
-        viewer.contentWindow.postMessage(srcdoc)
+        viewer.contentWindow.postMessage({ documentContent: srcdoc })
       }
       view.apis.getScreenshotBody = () => viewer.contentWindow.document.body
     }
