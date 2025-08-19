@@ -121,7 +121,7 @@ class TSRunner {
               )
 
               // Handle relative paths and full URLs that need to be fetched
-              build.onResolve({ filter: /.*/ }, async (args) => ({
+              build.onResolve({ filter: /.(ts|tsx)$/ }, async (args) => ({
                 path: new URL(args.path, args.importer || window.location.href)
                   .href,
                 namespace: 'http-url',
