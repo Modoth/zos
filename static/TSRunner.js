@@ -1,16 +1,16 @@
 /**
- * TSRunner v4.2 (Full Sourcemap Support)
- * A robust framework for in-browser TypeScript that provides a full debugging experience.
+ * TSRunner v4.3 (Full Sourcemap & TSX Support)
+ * A robust framework for in-browser TypeScript/TSX that provides a full debugging experience.
  * It only loads esbuild when needed and generates inline sourcemaps.
  */
 class TSRunner {
     constructor(options = {}) {
         this.config = {
-            selector: 'script[type="text/typescript"]',
+            // --- UPDATED: Added selector for TSX scripts ---
+            selector: 'script[type="text/typescript"], script[type="text/tsx"]',
             esbuildScriptUrl: '/cdn/unpkg.com/esbuild-wasm@0.25.9/lib/browser.min.js',
             esbuildWasmUrl: '/cdn/unpkg.com/esbuild-wasm@0.25.9/esbuild.wasm',
-            // --- NEW: Sourcemap configuration ---
-            sourcemap: true, // Set to false to disable sourcemaps
+            sourcemap: true,
             ...options,
         };
         this.fetchCache = new Map();
@@ -39,10 +39,10 @@ class TSRunner {
     }
 
     async run() {
-        console.log(`TSRunner: Scanning for TypeScript scripts...`);
+        console.log(`TSRunner: Scanning for TypeScript/TSX scripts...`);
         const scripts = document.querySelectorAll(this.config.selector);
         if (scripts.length === 0) {
-            console.log("TSRunner: No TypeScript scripts found. Framework is idle.");
+            console.log("TSRunner: No TypeScript/TSX scripts found. Framework is idle.");
             return;
         }
         console.log(`TSRunner: Found ${scripts.length} script(s). Initializing esbuild...`);
@@ -55,7 +55,12 @@ class TSRunner {
         for (const script of scripts) {
             try {
                 const source = script.textContent || '';
-                const entryPath = script.src || 'inline-script.ts';
+
+                // --- NEW: Detect TSX and set entry path accordingly ---
+                const isTsx = script.type.includes('tsx');
+                const defaultEntryPath = isTsx ? 'inline-script.tsx' : 'inline-script.ts';
+                const entryPath = script.src || defaultEntryPath;
+
                 const bundledCode = await this._bundle(entryPath, source);
                 this._executeModule(bundledCode);
             } catch (error) {
@@ -67,32 +72,46 @@ class TSRunner {
     async _bundle(entryPath, source = '') {
         const self = this;
         try {
+            // --- NEW: Helper to determine loader from file path ---
+            const getLoaderForPath = (path) => path.endsWith('.tsx') ? 'tsx' : 'ts';
+
             const buildOptions = {
                 entryPoints: [entryPath],
                 bundle: true,
                 write: false,
                 format: 'esm',
                 target: 'esnext',
-                loader: { '.ts': 'ts' },
+                // --- NEW: Add tsx loader ---
+                loader: { '.ts': 'ts', '.tsx': 'tsx' },
                 plugins: [{
                     name: 'fetch-plugin',
                     setup(build) {
-                        build.onResolve({ filter: /^inline-script\.ts$/ }, args => ({ path: args.path, namespace: 'inline-script' }));
+                        // --- NEW: Update filter to be more specific for ts/tsx ---
+                        build.onResolve({ filter: /^inline-script\.(ts|tsx)$/ }, args => ({ path: args.path, namespace: 'inline-script' }));
                         build.onResolve({ filter: /.*/ }, async (args) => ({ path: new URL(args.path, args.importer || window.location.href).href, namespace: 'http-url' }));
-                        build.onLoad({ filter: /.*/, namespace: 'inline-script' }, () => ({ contents: source, loader: 'ts' }));
+
+                        // --- NEW: Dynamically set loader for inline scripts ---
+                        build.onLoad({ filter: /.*/, namespace: 'inline-script' }, (args) => ({
+                            contents: source,
+                            loader: getLoaderForPath(args.path)
+                        }));
+
+                        // --- NEW: Dynamically set loader for remote scripts ---
                         build.onLoad({ filter: /.*/, namespace: 'http-url' }, async (args) => {
-                            if (self.fetchCache.has(args.path)) return { contents: self.fetchCache.get(args.path), loader: 'ts' };
+                            const loader = getLoaderForPath(args.path);
+                            if (self.fetchCache.has(args.path)) {
+                                return { contents: self.fetchCache.get(args.path), loader };
+                            }
                             const res = await fetch(args.path);
                             if (!res.ok) throw new Error(`Could not fetch ${args.path}: ${res.status}`);
                             const contents = await res.text();
                             self.fetchCache.set(args.path, contents);
-                            return { contents, loader: 'ts' };
+                            return { contents, loader };
                         });
                     },
                 }],
             };
 
-            // --- CHANGE: Conditionally add sourcemap option ---
             if (this.config.sourcemap) {
                 buildOptions.sourcemap = 'inline';
             }
@@ -105,7 +124,6 @@ class TSRunner {
     }
     
     _executeModule(code) {
-        // --- CHANGE: No longer need to add sourceURL. The inline sourcemap handles everything. ---
         const blob = new Blob([code], { type: 'application/javascript' });
         const url = URL.createObjectURL(blob);
         const script = document.createElement('script');
@@ -116,7 +134,6 @@ class TSRunner {
     }
 
     _displayError(error, context = {}) {
-        // ... unchanged ...
         const message = `TSRunner Error: ${error.message}\n` + (context.source ? `Source: ${context.source}\n` : '');
         console.error(message, error);
         let errorBox = document.getElementById('ts-runner-error-box');
