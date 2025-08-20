@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
+  window.$window.toggleFullscreen({ noBorder: true })
   const options = {
     cursorBlink: true,
     macOptionIsMeta: true,
