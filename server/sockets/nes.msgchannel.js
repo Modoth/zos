@@ -81,6 +81,6 @@ module.exports = class {
         this.cleanUpChannel(channelId)
       }
     })
-    channel.creator.emit('join')
+    channel.creator?.emit('join')
   }
 }
