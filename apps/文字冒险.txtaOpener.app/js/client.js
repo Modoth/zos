@@ -70,6 +70,9 @@ export class TextAdventureClient {
       'game-mode-selection-overlay',
     )
     this.onlineModeBtn = document.getElementById('online-mode-btn')
+    this.onlineContinueModeBtn = document.getElementById(
+      'online-continue-mode-btn',
+    )
     this.offlineModeBtn = document.getElementById('offline-mode-btn')
 
     // Templates
@@ -207,6 +210,10 @@ export class TextAdventureClient {
       'click',
       this.handleOnlineModeSelection.bind(this),
     )
+    this.onlineContinueModeBtn.addEventListener(
+      'click',
+      this.handleOnlineContinueModeSelection.bind(this),
+    )
     this.offlineModeBtn.addEventListener(
       'click',
       this.handleOfflineModeSelection.bind(this),
@@ -263,7 +270,7 @@ export class TextAdventureClient {
     }
 
     // Instantiate the correct game engine based on the saved mode
-    if (this.saveState.mode === 'online') {
+    if (this.saveState.mode === 'online' || this.saveState.mode === 'online-continue') {
       this.gameEngine = new OnlineGameEngine(this, this.saveState)
     } else if (this.saveState.mode === 'offline') {
       this.gameEngine = new OfflineGameEngine(this, this.saveState)
@@ -287,6 +294,14 @@ export class TextAdventureClient {
     this.gameModeSelectionOverlay.classList.add('hidden')
     this.setLoading(true)
     this.saveState.mode = 'online'
+    await this.saveGameFile()
+    window.location.reload()
+  }
+
+  async handleOnlineContinueModeSelection() {
+    this.gameModeSelectionOverlay.classList.add('hidden')
+    this.setLoading(true)
+    this.saveState.mode = 'online-continue'
     await this.saveGameFile()
     window.location.reload()
   }

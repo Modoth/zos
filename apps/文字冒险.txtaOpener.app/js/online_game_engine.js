@@ -11,6 +11,19 @@ export class OnlineGameEngine extends GameEngine {
 
   async initialize() {
     this.client.logEntry(t('gameStart'), 'game-response')
+    const continueGame = this.saveState.mode === 'online-continue'
+    this.saveState.mode = 'online'
+    if (continueGame) {
+      this.conversationHistory = [
+        {
+          role: 'user',
+          content: t('returnLastResponse'),
+        },
+      ]
+      this.client.logEntry(t('resumingGame'), 'game-response')
+      await this.getNextStep()
+      return
+    }
 
     // Build base conversation history
     this.conversationHistory = [

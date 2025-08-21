@@ -37,13 +37,15 @@ let locales = {
     gameSummaryContext: '\n这是到目前为止的故事摘要：\n{0}',
     lastSuccessAIResponse: '\n余下全文为上一次的游戏状态：\n{0}',
     selectGameModeTitle: '选择游戏模式',
-    onlineModeButton: '在线游戏',
-    offlineModeButton: '离线游戏',
+    onlineModeButton: '在线',
+    onlineContinueModeButton:'在线(继续)',
+    offlineModeButton: '离线',
     generatingOfflineEngine: '正在生成离线游戏引擎，请稍候...',
     engineGenerationFailed: '引擎生成失败。',
     engineValidationFailed: '生成的引擎脚本无效。',
     regenerateButton: '重新生成',
     playOnlineButton: '在线游玩',
+    returnLastResponse: '重新返回上次内容',
     generatePrompt: `根据游戏描述，创造性生成完整的故事线和严谨的游戏机制，描述如下:
 \`\`\`txt
 {0}
