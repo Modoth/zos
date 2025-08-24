@@ -85,8 +85,6 @@ export class View {
   }
 
   beginStream() {
-    this.elements.sceneContainer.insertAdjacentHTML('beforeend', '<hr>');
-
     this.streamHost = document.createElement('div');
     this.elements.sceneContainer.appendChild(this.streamHost);
     this.streamHost.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -100,7 +98,6 @@ export class View {
   updateStream(chunk) {
     if (!this.streamParser) return;
     this.smd.parser_write(this.streamParser, chunk);
-    this.elements.gameContainer.scrollTop = this.elements.gameContainer.scrollHeight;
   }
 
   endStream() {

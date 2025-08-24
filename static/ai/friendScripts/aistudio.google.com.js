@@ -255,7 +255,6 @@ function _() {
       2,
       cdata,
     )) {
-       console.log(line)
       if (line.cdata) {
         try {
           const arr = JSON.parse(line.cdata)[0]
