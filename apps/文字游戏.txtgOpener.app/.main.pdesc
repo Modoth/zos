@@ -6,3 +6,5 @@ render the game.description and game.scene use smd from  cdn url /cdn/cdn.jsdeli
 at the fixed bottom of the screen, display a list of action for user to click to send user choice back to the server, include a list of "A", "B", "C", "D", and a manual input button to send custom action back. 
 
 when send user action back to server, do not use json schema, and use stream = true to let server return chunks of markdown string, and use smd to render it.
+
+if $file.write exists, add click game-name to edit the game description, and when apply the change,  call $file.write to save the game description, then reload the game

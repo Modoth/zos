@@ -77,14 +77,28 @@ export class GameViewModel {
     this.onStateChange(this.state)
   }
 
+  resetState() {
+    this.state.history = []
+    this.state.playerName = ''
+    this.state.gameName = ''
+    this.state.description = ''
+    this.state.rawDescription = ''
+    this.state.scene = ''
+    this.state.themeColors = {}
+  }
+
   async startGame() {
+    this.resetState()
     this.setState((s) => (s.isLoading = true))
     try {
-      let initialPrompt = t('defaultGameDescription')
+      let initialPrompt = t('gameInstruction')
       if (globalThis.$file?.read) {
         const buffer = await globalThis.$file.read()
         const fileContent = new TextDecoder().decode(buffer).trim()
-        if (fileContent) initialPrompt = fileContent
+        this.setState((s) => (s.rawDescription = fileContent))
+        if (fileContent) initialPrompt += fileContent
+      } else {
+        initialPrompt += t('defaultGameDescription')
       }
       initialPrompt += t('choiceInstruction')
 
@@ -166,6 +180,25 @@ export class GameViewModel {
       this.setState((s) => (s.scene += `\n\n**Error:** ${error.message}`))
     } finally {
       this.setState((s) => (s.isLoading = false))
+    }
+  }
+
+  async updateGameDescription(newDescription) {
+    if (!globalThis.$file?.write) return
+
+    try {
+      this.setState((s) => (s.isLoading = true))
+      const encoder = new TextEncoder()
+      const data = encoder.encode(newDescription)
+      await globalThis.$file.write(data.buffer)
+      // Reload the game with the new description
+      await this.startGame()
+    } catch (error) {
+      console.error('Failed to save game description:', error)
+      this.setState((s) => {
+        s.scene += `\n\n**Error saving description:** ${error.message}`
+        s.isLoading = false
+      })
     }
   }
 }

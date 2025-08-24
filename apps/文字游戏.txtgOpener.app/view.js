@@ -1,3 +1,5 @@
+import { t } from './i18n.js'
+
 export class View {
   constructor(viewModel, smd) {
     this.vm = viewModel
@@ -12,6 +14,11 @@ export class View {
       sendCustomActionBtn: document.getElementById('send-custom-action-btn'),
       loader: document.getElementById('loader'),
       gameContainer: document.getElementById('game-container'),
+      editModal: document.getElementById('edit-modal'),
+      modalTitle: document.getElementById('modal-title'),
+      modalTextarea: document.getElementById('modal-textarea'),
+      modalCancelBtn: document.getElementById('modal-cancel-btn'),
+      modalSaveBtn: document.getElementById('modal-save-btn'),
     }
 
     this.smd = smd
@@ -28,6 +35,23 @@ export class View {
       btn.textContent = choice
       btn.addEventListener('click', () => this.vm.sendAction(choice))
       this.elements.actionButtons.appendChild(btn)
+    })
+
+    if (globalThis.$file?.write) {
+      this.elements.gameName.classList.add('editable')
+      this.elements.gameName.title = t('editDescriptionTitle')
+      this.elements.gameName.addEventListener('click', () =>
+        this.showEditModal(),
+      )
+    }
+
+    this.elements.modalCancelBtn.addEventListener('click', () =>
+      this.hideEditModal(),
+    )
+    this.elements.modalSaveBtn.addEventListener('click', () => {
+      const newDescription = this.elements.modalTextarea.value
+      this.hideEditModal()
+      this.vm.updateGameDescription(newDescription)
     })
 
     const sendAction = () => {
@@ -75,9 +99,7 @@ export class View {
 
     if (state.scene) {
       this.renderStaticMarkdown(this.elements.sceneContainer, state.scene)
-      state.scene = '' // Prevent re-rendering
-      this.elements.gameContainer.scrollTop =
-        this.elements.gameContainer.scrollHeight
+      state.scene = '' 
     }
   }
 
@@ -88,6 +110,19 @@ export class View {
     rootStyle.setProperty('--primary-color', theme.primary || '#3b82f6')
     rootStyle.setProperty('--accent-color', theme.accent || '#1e293b')
     rootStyle.setProperty('--warn-color', theme.warn || '#f9a825')
+  }
+
+  showEditModal() {
+    this.elements.modalTitle.textContent = t('editDescriptionTitle')
+    this.elements.modalSaveBtn.textContent = t('save')
+    this.elements.modalCancelBtn.textContent = t('cancel')
+    this.elements.modalTextarea.value = this.vm.state.rawDescription
+    this.elements.editModal.classList.remove('hidden')
+    this.elements.modalTextarea.focus()
+  }
+
+  hideEditModal() {
+    this.elements.editModal.classList.add('hidden')
   }
 
   beginStream() {

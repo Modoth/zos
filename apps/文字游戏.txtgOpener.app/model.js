@@ -3,6 +3,7 @@ export class GameState {
     this.playerName = '';
     this.gameName = '';
     this.description = '';
+    this.rawDescription = ''; // Persists for editing
     this.scene = '';
     this.themeColors = {};
     this.history = [];
