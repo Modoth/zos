@@ -1,5 +1,5 @@
 export class View {
-  constructor(viewModel) {
+  constructor(viewModel, smd) {
     this.vm = viewModel;
     this.elements = {
       playerName: document.getElementById('player-name'),
@@ -12,7 +12,9 @@ export class View {
       gameContainer: document.getElementById('game-container'),
     };
     
-    this.renderer = globalThis.smd();
+    this.smd = smd;
+    this.streamParser = null;
+    this.streamHost = null;
     this.bindEvents();
     this.observeViewModel();
   }
@@ -43,13 +45,21 @@ export class View {
     this.vm.onStateChange = (state) => this.render(state);
   }
 
+  renderStaticMarkdown(element, content) {
+    if (!content || !element) return;
+    element.innerHTML = '';
+    const parser = this.smd.parser(this.smd.default_renderer(element));
+    this.smd.parser_write(parser, content);
+    this.smd.parser_end(parser);
+  }
+
   render(state) {
     this.elements.playerName.textContent = state.playerName;
     this.elements.loader.classList.toggle('hidden', !state.isLoading);
     document.body.style.pointerEvents = state.isLoading ? 'none' : 'auto';
 
     if (state.description) {
-        this.renderer.render(this.elements.description, state.description);
+        this.renderStaticMarkdown(this.elements.description, state.description);
         state.description = ''; // Render only once
     }
 
@@ -59,7 +69,7 @@ export class View {
     }
     
     if(state.scene) {
-        this.renderer.render(this.elements.sceneContainer, state.scene);
+        this.renderStaticMarkdown(this.elements.sceneContainer, state.scene);
         state.scene = ''; // Prevent re-rendering
         this.elements.gameContainer.scrollTop = this.elements.gameContainer.scrollHeight;
     }
@@ -71,18 +81,32 @@ export class View {
     rootStyle.setProperty('--text-color', theme.text || '#e0e0e0');
     rootStyle.setProperty('--primary-color', theme.primary || '#3b82f6');
     rootStyle.setProperty('--accent-color', theme.accent || '#1e293b');
+    rootStyle.setProperty('--warn-color', theme.warn || '#f9a825');
   }
 
-  async streamRender(stream) {
-    const streamHost = document.createElement('div');
-    this.elements.sceneContainer.appendChild(streamHost);
-    streamHost.innerHTML = '<hr>';
+  beginStream() {
+    this.elements.sceneContainer.insertAdjacentHTML('beforeend', '<hr>');
 
-    let fullContent = '';
-    for await (const chunk of stream) {
-        fullContent += chunk;
-        this.renderer.render(streamHost, fullContent);
-        this.elements.gameContainer.scrollTop = this.elements.gameContainer.scrollHeight;
+    this.streamHost = document.createElement('div');
+    this.elements.sceneContainer.appendChild(this.streamHost);
+    this.streamHost.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+    if (this.streamParser) { 
+        this.smd.parser_end(this.streamParser);
     }
+    this.streamParser = this.smd.parser(this.smd.default_renderer(this.streamHost));
+  }
+
+  updateStream(chunk) {
+    if (!this.streamParser) return;
+    this.smd.parser_write(this.streamParser, chunk);
+    this.elements.gameContainer.scrollTop = this.elements.gameContainer.scrollHeight;
+  }
+
+  endStream() {
+    if (!this.streamParser) return;
+    this.smd.parser_end(this.streamParser);
+    this.streamParser = null;
+    this.streamHost = null;
   }
 }

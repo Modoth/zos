@@ -4,16 +4,26 @@ import { t } from './i18n.js';
 
 class App {
   constructor() {
-    if (!globalThis.smd) {
-      console.error('smd library not loaded!');
+    this.initialize();
+  }
+
+  async initialize() {
+    try {
+      const smd = await import('/cdn/cdn.jsdelivr.net/npm/streaming-markdown/smd.min.js');
+      
+      this.viewModel = new GameViewModel();
+      this.view = new View(this.viewModel, smd);
+
+      this.viewModel.onStreamStart = () => this.view.beginStream();
+      this.viewModel.onStreamUpdate = (chunk) => this.view.updateStream(chunk);
+      this.viewModel.onStreamEnd = () => this.view.endStream();
+
+      this.registerSystemMenus();
+      this.viewModel.startGame();
+    } catch (error) {
+      console.error('smd library not loaded!', error);
       document.body.innerHTML = 'Error: Missing core rendering library.';
-      return;
     }
-    this.viewModel = new GameViewModel();
-    this.view = new View(this.viewModel);
-    this.viewModel.onStream = (stream) => this.view.streamRender(stream);
-    this.registerSystemMenus();
-    this.viewModel.startGame();
   }
 
   registerSystemMenus() {
@@ -41,22 +51,24 @@ if (globalThis.test) {
 
     // Mock system interfaces
     globalThis.$ai = {
-      chat: async (history, options) => {
-        console.log('Mock $ai.chat called with:', history, options);
-        if (options?.json) {
+      chat: async (params) => {
+        console.log('Mock $ai.chat called with:', params);
+        if (params?.response_format?.type === 'json_schema') {
           return JSON.stringify({
             game: { 
               description: '# Test Game', 
               scene: 'You are in a test room.',
-              themeColors: { background: '#111', text: '#eee', primary: '#f00', accent: '#333' }
+              themeColors: { background: '#111', text: '#eee', primary: '#f00', accent: '#333', warn: '#f9a825' }
             },
             player: { name: 'Tester' }
           });
         }
-        if (options?.stream) {
+        if (params?.stream) {
           async function* streamGenerator() {
             yield 'This ';
+            await new Promise(r => setTimeout(r, 10)); // Simulate network latency
             yield 'is a ';
+            await new Promise(r => setTimeout(r, 10));
             yield 'streamed response.';
           }
           return streamGenerator();
@@ -78,16 +90,18 @@ if (globalThis.test) {
     console.log('Test 1 Passed: startGame');
 
     // Test 2: sendAction
-    const streamPromise = new Promise(resolve => {
-      vm.onStream = async (stream) => {
-        let content = '';
-        for await (const chunk of stream) { content += chunk; }
-        resolve(content);
-      };
-    });
-    vm.sendAction('Test Action');
-    const streamedContent = await streamPromise;
-    console.assert(streamedContent === 'This is a streamed response.', 'Test 2 Failed: Stream content mismatch');
+    const streamChunks = [];
+    vm.onStreamStart = () => {};
+    vm.onStreamUpdate = (chunk) => streamChunks.push(chunk);
+    vm.onStreamEnd = () => {};
+
+    await vm.sendAction('Test Action');
+
+    const finalStreamedContent = streamChunks.join('');
+    console.assert(finalStreamedContent === 'This is a streamed response.', 'Test 2 Failed: Stream content mismatch');
+    const lastHistory = vm.state.history.slice(-1)[0];
+    console.assert(lastHistory.role === 'assistant', 'Test 2 Failed: History role mismatch');
+    console.assert(lastHistory.content === 'This is a streamed response.', 'Test 2 Failed: History content mismatch');
     console.log('Test 2 Passed: sendAction');
 
     console.log('--- Tests Finished ---');
