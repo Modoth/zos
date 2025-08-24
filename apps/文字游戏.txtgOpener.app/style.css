@@ -40,10 +40,18 @@ body {
     margin-bottom: 1rem;
 }
 
-#player-name {
+.game-info {
     color: var(--primary-color);
-    font-size: 1.5rem;
-    margin-bottom: 0.5rem;
+    font-size: 1.4rem;
+    display: flex;
+    gap: 10px;
+    align-items: anchor-center;
+    width: 100%;
+    justify-content: space-between;
+}
+
+#player-name{
+    color: var(--warn-color);
 }
 
 #scene-container > div {
@@ -71,6 +79,7 @@ body {
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     padding: 0.75rem;
+    padding-top: 0.25rem;
     border-top: 1px solid var(--accent-color);
     display: flex;
     gap: 0.5rem;

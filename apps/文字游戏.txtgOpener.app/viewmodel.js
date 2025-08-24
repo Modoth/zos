@@ -12,6 +12,9 @@ const INITIAL_SCHEMA = {
           description:
             "A brief, evocative overview of the game's theme and setting, in Markdown.",
         },
+        name: {
+          type: 'string',
+        },
         scene: {
           type: 'string',
           description:
@@ -44,7 +47,7 @@ const INITIAL_SCHEMA = {
           required: ['background', 'text', 'primary', 'accent', 'warn'],
         },
       },
-      required: ['description', 'scene', 'themeColors'],
+      required: ['description', 'scene', 'name', 'themeColors'],
     },
     player: {
       type: 'object',
@@ -107,6 +110,7 @@ export class GameViewModel {
 
       this.setState((s) => {
         s.playerName = data.player.name
+        s.gameName = data.game.name
         s.description = data.game.description
         s.scene = data.game.scene
         s.themeColors = data.game.themeColors
