@@ -5,6 +5,7 @@ export class View {
       playerName: document.getElementById('player-name'),
       description: document.getElementById('game-description'),
       sceneContainer: document.getElementById('scene-container'),
+      actionBar: document.getElementById('action-bar'),
       actionButtons: document.getElementById('action-buttons'),
       customActionInput: document.getElementById('custom-action-input'),
       sendCustomActionBtn: document.getElementById('send-custom-action-btn'),
@@ -56,7 +57,7 @@ export class View {
   render(state) {
     this.elements.playerName.textContent = state.playerName;
     this.elements.loader.classList.toggle('hidden', !state.isLoading);
-    document.body.style.pointerEvents = state.isLoading ? 'none' : 'auto';
+    this.elements.actionBar.style.pointerEvents = state.isLoading ? 'none' : 'auto';
 
     if (state.description) {
         this.renderStaticMarkdown(this.elements.description, state.description);
