@@ -1,0 +1,163 @@
+:root {
+    --background-color: #121212;
+    --text-color: #e0e0e0;
+    --primary-color: #3b82f6;
+    --accent-color: #1e293b;
+    --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: var(--font-family);
+    background-color: var(--background-color);
+    color: var(--text-color);
+    display: flex;
+    flex-direction: column;
+    font-size: 16px;
+}
+
+#game-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1rem 6rem 1rem; /* Padding bottom to not be obscured by action-bar */
+    scrollbar-width: thin;
+}
+
+#game-header {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--accent-color);
+    margin-bottom: 1rem;
+}
+
+#player-name {
+    color: var(--primary-color);
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+}
+
+#scene-container p {
+    line-height: 1.6;
+    margin-bottom: 1em;
+}
+
+#scene-container h1, #scene-container h2, #scene-container h3 {
+    color: var(--primary-color);
+    margin: 1.5em 0 0.5em;
+}
+
+#action-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background-color: color-mix(in srgb, var(--background-color), transparent 20%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 0.75rem;
+    border-top: 1px solid var(--accent-color);
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+#action-buttons {
+    display: contents; /* Use parent flexbox */
+}
+
+.action-btn {
+    font-family: var(--font-family);
+    flex: 1;
+    padding: 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--accent-color);
+    background-color: var(--accent-color);
+    color: var(--text-color);
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1rem;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.action-btn:hover {
+    background-color: color-mix(in srgb, var(--accent-color), #fff 10%);
+}
+
+.action-btn:active {
+    transform: scale(0.98);
+}
+
+#custom-action-container {
+    flex: 2;
+    display: flex;
+    border: 1px solid var(--accent-color);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#custom-action-input {
+    flex: 1;
+    padding: 0.75rem;
+    border: none;
+    background: transparent;
+    color: var(--text-color);
+    font-size: 1rem;
+    outline: none;
+}
+
+#send-custom-action-btn {
+    padding: 0.5rem 0.75rem;
+    border: none;
+    background: transparent;
+    color: var(--primary-color);
+    cursor: pointer;
+}
+
+#send-custom-action-btn svg {
+    width: 24px;
+    height: 24px;
+}
+
+#loader {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+}
+
+#loader.hidden {
+    display: none;
+}
+
+.spinner {
+    border: 4px solid var(--accent-color);
+    border-top-color: var(--primary-color);
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (max-width: 600px) {
+    body { font-size: 14px; }
+    #game-container { padding: 0.5rem 0.5rem 5rem 0.5rem; }
+    #action-bar { flex-direction: column; }
+    #action-buttons { display: flex; width: 100%; gap: 0.5rem; }
+    #custom-action-container { width: 100%; }
+}

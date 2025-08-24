@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text Adventure</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="game-container">
+        <header id="game-header">
+            <h1 id="player-name"></h1>
+            <div id="game-description"></div>
+        </header>
+        <section id="scene-container"></section>
+    </main>
+    <footer id="action-bar">
+        <div id="action-buttons"></div>
+        <div id="custom-action-container">
+            <input type="text" id="custom-action-input" placeholder="...">
+            <button id="send-custom-action-btn">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+            </button>
+        </div>
+    </footer>
+
+    <div id="loader" class="hidden">
+        <div class="spinner"></div>
+    </div>
+
+    <script src="/cdn/cdn.jsdelivr.net/npm/streaming-markdown/smd.min.js"></script>
+    <script type="module" src="main.js"></script>
+</body>
+</html>

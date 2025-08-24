@@ -1,0 +1,8 @@
+This is a text adventure game client which connect a llm server use $ai.chat, this api has the same parameters with the OpenAI js client, and return a string or a async string generator if stream=true
+when game start, use $file.read to read game description, or use a default game description if read failed or read empty. then append a choice desciption to the game description to let the server know the user will use A,B,C,D for game interaction. then send the game description together with a json schema to the server to create a new game, the response should has a following structure:
+{ game: {description: markdown string, scene: markdown string of the current game scene, themeColors: theme object to use for this client}, player:{name: string}}
+render the game.description and game.scene use smd from  cdn url /cdn/cdn.jsdelivr.net/npm/streaming-markdown/smd.min.js'
+
+at the fixed bottom of the screen, display a list of action for user to click to send user choice back to the server, include a list of "A", "B", "C", "D", and a manual input button to send custom action back. 
+
+when send user action back to server, do not use json schema, and use stream = true to let server return chunks of markdown string, and use smd to render it.
