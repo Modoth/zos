@@ -159,13 +159,20 @@ export class GameViewModel {
       this.onStreamStart()
 
       let fullContent = ''
-      for await (const chunk of stream) {
+      for await (let chunk of stream) {
         if (chunk.cdata) {
           const cdata = chunk.cdata.data ?? chunk.cdata
           if (!fullContent) {
             this.onStreamUpdate(cdata)
           }
           fullContent = cdata
+          continue
+        }
+        if (chunk.think) {
+          console.log(chunk.think)
+          chunk = chunk.data
+        }
+        if (!chunk) {
           continue
         }
         fullContent += chunk
