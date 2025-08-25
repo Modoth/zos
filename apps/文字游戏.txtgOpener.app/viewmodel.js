@@ -68,7 +68,7 @@ export class GameViewModel {
     this.state = new GameState()
     this.onStateChange = () => {}
     this.onStreamStart = () => {}
-    this.onStreamUpdate = (chunk) => {}
+    this.onStreamUpdate = (chunk, think) => {}
     this.onStreamEnd = () => {}
   }
 
@@ -170,6 +170,7 @@ export class GameViewModel {
         }
         if (chunk.think) {
           console.log(chunk.think)
+          this.onStreamUpdate(chunk.think, true)
           chunk = chunk.data
         }
         if (!chunk) {

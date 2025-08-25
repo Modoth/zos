@@ -17,7 +17,7 @@ class App {
       this.view = new View(this.viewModel, smd)
 
       this.viewModel.onStreamStart = () => this.view.beginStream()
-      this.viewModel.onStreamUpdate = (chunk) => this.view.updateStream(chunk)
+      this.viewModel.onStreamUpdate = (chunk, think) => this.view.updateStream(chunk, think)
       this.viewModel.onStreamEnd = () => this.view.endStream()
 
       this.registerSystemMenus()

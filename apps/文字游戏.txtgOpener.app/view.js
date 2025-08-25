@@ -5,6 +5,7 @@ export class View {
     this.vm = viewModel
     this.elements = {
       playerName: document.getElementById('player-name'),
+      thinkLog: document.getElementById('think-log'),
       gameName: document.getElementById('game-name'),
       description: document.getElementById('game-description'),
       sceneContainer: document.getElementById('scene-container'),
@@ -99,7 +100,7 @@ export class View {
 
     if (state.scene) {
       this.renderStaticMarkdown(this.elements.sceneContainer, state.scene)
-      state.scene = '' 
+      state.scene = ''
     }
   }
 
@@ -138,12 +139,17 @@ export class View {
     )
   }
 
-  updateStream(chunk) {
+  updateStream(chunk, think) {
+    if (think) {
+      this.elements.thinkLog.innerText = chunk
+      return
+    }
     if (!this.streamParser) return
     this.smd.parser_write(this.streamParser, chunk)
   }
 
   endStream() {
+    // this.elements.thinkLog.innerHTML = ''
     if (!this.streamParser) return
     this.smd.parser_end(this.streamParser)
     this.streamParser = null
