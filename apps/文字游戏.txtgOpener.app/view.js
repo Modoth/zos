@@ -144,12 +144,14 @@ export class View {
       this.elements.thinkLog.innerText = chunk
       return
     }
+    this.elements.thinkLog.innerHTML = ''
+
     if (!this.streamParser) return
     this.smd.parser_write(this.streamParser, chunk)
   }
 
   endStream() {
-    // this.elements.thinkLog.innerHTML = ''
+    this.elements.thinkLog.innerHTML = ''
     if (!this.streamParser) return
     this.smd.parser_end(this.streamParser)
     this.streamParser = null

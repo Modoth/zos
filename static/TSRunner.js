@@ -19,12 +19,8 @@ class TSRunner {
   _initializeEsbuild() {
     if (this._esbuildInitPromise) return this._esbuildInitPromise
     this._esbuildInitPromise = (async () => {
-      console.log(
-        'TSRunner: esbuild required, starting download and initialization...',
-      )
       if (!window.esbuild) await this._loadScript(this.config.esbuildScriptUrl)
       await window.esbuild.initialize({ wasmURL: this.config.esbuildWasmUrl })
-      console.log('TSRunner: esbuild-wasm initialized successfully.')
     })()
     return this._esbuildInitPromise
   }
@@ -40,17 +36,11 @@ class TSRunner {
   }
 
   async run() {
-    console.log(`TSRunner: Scanning for TypeScript/TSX scripts...`)
     const scripts = document.querySelectorAll(this.config.selector)
     if (scripts.length === 0) {
-      console.log(
-        'TSRunner: No TypeScript/TSX scripts found. Framework is idle.',
-      )
       return
     }
-    console.log(
-      `TSRunner: Found ${scripts.length} script(s). Initializing esbuild...`,
-    )
+
     try {
       await this._initializeEsbuild()
     } catch (err) {
@@ -104,9 +94,6 @@ class TSRunner {
               build.onResolve(
                 { filter: /^[^./]|^\.[^./]|^\.\.[^/]/ },
                 (args) => {
-                  console.log(
-                    `TSRunner: Ignoring bare import '${args.path}', marking as external.`,
-                  )
                   if (args.kind === 'entry-point') {
                     return {
                       path: new URL(

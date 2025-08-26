@@ -145,7 +145,7 @@ body {
 
 #custom-action-input {
   flex: 1;
-  padding: 0.75rem;
+  padding: 0.75rem 0 0.75rem 0.75rem;
   border: none;
   background: transparent;
   color: var(--primary-color);
@@ -282,6 +282,17 @@ body {
 
 #modal-cancel-btn:hover {
   background-color: color-mix(in srgb, var(--primary-color), #fff 10%);
+}
+
+#think-log {
+  color: var(--accent-color);
+  line-height: 1.1;
+  max-height: 2.2em;
+  overflow: hidden;
+
+  & > br {
+    display: none;
+  }
 }
 
 @media (max-width: 600px) {

@@ -13,7 +13,6 @@ function _() {
     let all = []
     let first = true
     for await (const chunk of data) {
-      console.log(chunk)
       buffer += chunk
       if (cdata) {
         all.push(chunk)
@@ -33,45 +32,6 @@ function _() {
       buffer = buffer.slice(deep)
     }
     buffer = buffer.replace(/,\[null,null,null,\["\d+",\d+,\d+\]\]\]\]$/, '')
-    if (buffer) {
-      yield buffer
-    }
-    if (cdata) {
-      yield { cdata: all.join('') }
-    }
-  }
-
-  async function* splitArrayItem2(data, deep, cdata) {
-    const exp = new RegExp(
-      `(?<=${'\\]'.repeat(deep)}),(?=${'\\['.repeat(deep)})`,
-    )
-    let buffer = ''
-    let all = []
-    let first = true
-    for await (const chunk of data) {
-      console.log(chunk)
-      buffer += chunk
-      if (cdata) {
-        all.push(chunk)
-      }
-      const lines = buffer.split(/(?<=\]\]),(?=\[\[)/)
-      buffer = lines.pop()
-      for (const line of lines) {
-        if (first) {
-          first = false
-          yield line.slice(deep)
-          continue
-        }
-        yield line
-      }
-    }
-    if (first) {
-      buffer = buffer.slice(deep)
-    }
-    const lastExp = new RegExp(
-      `(?<=${'\\]'.repeat(deep)}),(?=${'\\['.repeat(deep - 1)})`,
-    )
-    buffer = buffer.split(lastExp)[0]
     if (buffer) {
       yield buffer
     }
@@ -223,7 +183,6 @@ function _() {
           resetXMLHttpRequest()
           let last = 0
           this.addEventListener('progress', (event) => {
-            console.log(event)
             responses.push({ data: this.responseText.slice(last) })
             last = this.responseText.length
             resolve?.()
