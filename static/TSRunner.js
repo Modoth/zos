@@ -94,6 +94,7 @@ class TSRunner {
               build.onResolve(
                 { filter: /^[^./]|^\.[^./]|^\.\.[^/]/ },
                 (args) => {
+                  
                   if (args.kind === 'entry-point') {
                     return {
                       path: new URL(
